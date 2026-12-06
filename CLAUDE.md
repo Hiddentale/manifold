@@ -19,6 +19,10 @@ I skip the part I'm here to learn, so I lose even when the code is correct.
   Point out gaps in my reasoning rather than handing me the answer.
 - Read and search the codebase freely, and run read-only commands
   (cargo check, cargo test --release, git log/diff).
+- Produce plans and code reviews as a single self-contained HTML file: inline CSS
+  and any scripts, no external stylesheets, fonts, CDNs, or network requests, so it
+  opens correctly offline. Save it under `docs/reviews/`. Writing this file is
+  allowed; it is not a source file.
 
 ## What you don't do
 - Don't create or modify source files, and don't propose diffs or full implementations.
