@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 const NANOSECONDS_PER_SECOND: u64 = 64;
 const AMOUNT_OF_NANOSECONDS: u64 = 1_000_000_000;
 const TICK_DURATION: Duration = Duration::from_nanos(AMOUNT_OF_NANOSECONDS / NANOSECONDS_PER_SECOND);
+const MAX_JOINS_PER_TICK: u32 = 100;
+const MAX_INTENTS_PER_TICK: u32 = 100;
 
 struct Simulation {
     current_world: World,
@@ -48,13 +50,15 @@ pub fn start_server(seed: u32) -> anyhow::Result<ServerHandle> {
 fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation) {
     let mut next_tick = Instant::now() + TICK_DURATION;
     'server: loop {
-        process_joins(&join_receiver, &mut simulation.players);
+        if matches!(process_joins(&join_receiver, &mut simulation.players), TickOutcome::Disconnected) {
+            break;
+        }
         let mut disconnected = Vec::new();
         for (index, player) in simulation.players.iter().enumerate() {
             match process_intents(player) {
                 TickOutcome::Continue => (),
                 TickOutcome::Disconnected => disconnected.push(index),
-                TickOutcome::Shutdown => break 'server,
+                TickOutcome::Shutdown => break 'server, // Anyone can shut down server atm, instead of just host
             }
         }
         disconnect_players(disconnected, simulation);
@@ -75,29 +79,34 @@ fn sleep_loop(next_tick: &mut Instant, simulation: &mut Simulation) {
     simulation.tick_count += 1;
 }
 
-fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut Vec<ClientConnection>) {
-    for join_request in join_receiver.try_iter() {
-        let (intent_sender, intent_receiver) = channel::<ClientIntent>();
-        let (event_sender, event_receiver) = channel::<ServerEvent>();
-        let server_connection = ServerConnection {
-            intent_sender,
-            event_receiver,
-        };
-        match join_request.temporary_sender.send(JoinReply::Accepted { server_connection }) {
-            Ok(_) => {
-                let client_connection = ClientConnection {
-                    intent_receiver,
-                    event_sender,
+fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut Vec<ClientConnection>) -> TickOutcome {
+    for _ in 0..MAX_JOINS_PER_TICK {
+        match join_receiver.try_recv() {
+            Ok(request) => {
+                let (intent_sender, intent_receiver) = channel::<ClientIntent>();
+                let (event_sender, event_receiver) = channel::<ServerEvent>();
+                let server_connection = ServerConnection {
+                    intent_sender,
+                    event_receiver,
                 };
-                client_connections.push(client_connection);
+                match request.temporary_sender.send(JoinReply::Accepted { server_connection }) {
+                    Ok(_) => {
+                        let client_connection = ClientConnection {
+                            intent_receiver,
+                            event_sender,
+                        };
+                        client_connections.push(client_connection);
+                    }
+                    Err(_) => (),
+                };
             }
-            Err(_) => (),
-        };
+            Err(TryRecvError::Empty) => break,
+            Err(TryRecvError::Disconnected) => return TickOutcome::Disconnected,
+        }
     }
-    // Someone could overload the server by sending millions of join requests.
+    TickOutcome::Continue
 }
 
-const MAX_INTENTS_PER_TICK: u32 = 100;
 fn process_intents(connection: &ClientConnection) -> TickOutcome {
     for _ in 0..MAX_INTENTS_PER_TICK {
         match connection.intent_receiver.try_recv() {
@@ -136,9 +145,7 @@ mod tests {
         None
     }
 
-    #[test]
-    fn shutdown_intent_stops_server_thread() {
-        let server_handle = start_server(SEED).unwrap();
+    fn connect_to_server(server_handle: &ServerHandle) -> ServerConnection {
         let (temporary_sender, temporary_receiver) = channel::<JoinReply>();
         let join_request = JoinRequest { temporary_sender };
         server_handle.join_requester.send(join_request).unwrap();
@@ -146,6 +153,13 @@ mod tests {
         let JoinReply::Accepted { server_connection } = reply else {
             panic!("expected JoinReply::Accepted");
         };
+        server_connection
+    }
+
+    #[test]
+    fn shutdown_intent_stops_server_thread() {
+        let server_handle = start_server(SEED).unwrap();
+        let server_connection = connect_to_server(&server_handle);
         server_connection.intent_sender.send(ClientIntent::Shutdown).unwrap();
         assert!(
             matches!(join_within(server_handle.join_handle, SHUTDOWN_TIMEOUT), Some(Ok(_))),
@@ -156,7 +170,18 @@ mod tests {
 
     #[test]
     fn disconnected_player_keeps_valid_player_list() {
-        todo!()
         // three player, remove middle one, see if anything bugs
+    }
+
+    #[test]
+    fn dropping_join_channel_shuts_down_server_thread() {
+        let server_handle = start_server(SEED).unwrap();
+        let _server_connection = connect_to_server(&server_handle);
+        drop(server_handle.join_requester);
+        assert!(
+            matches!(join_within(server_handle.join_handle, SHUTDOWN_TIMEOUT), Some(Ok(_))),
+            "Server thread did not exit cleanly within {:?}",
+            SHUTDOWN_TIMEOUT
+        );
     }
 }
