@@ -4,9 +4,10 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
-const NANOSECONDS_PER_SECOND: u64 = 64;
-const AMOUNT_OF_NANOSECONDS: u64 = 1_000_000_000;
-const TICK_DURATION: Duration = Duration::from_nanos(AMOUNT_OF_NANOSECONDS / NANOSECONDS_PER_SECOND);
+const TICK_RATE: u64 = 64;
+const MAX_PLAYERS: usize = 64;
+const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
+const TICK_DURATION: Duration = Duration::from_nanos(NANOSECONDS_PER_SECOND / TICK_RATE);
 const MAX_JOINS_PER_TICK: u32 = 100;
 const MAX_INTENTS_PER_TICK: u32 = 100;
 
@@ -83,22 +84,26 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut
     for _ in 0..MAX_JOINS_PER_TICK {
         match join_receiver.try_recv() {
             Ok(request) => {
-                let (intent_sender, intent_receiver) = channel::<ClientIntent>();
-                let (event_sender, event_receiver) = channel::<ServerEvent>();
-                let server_connection = ServerConnection {
-                    intent_sender,
-                    event_receiver,
-                };
-                match request.temporary_sender.send(JoinReply::Accepted { server_connection }) {
-                    Ok(_) => {
-                        let client_connection = ClientConnection {
-                            intent_receiver,
-                            event_sender,
-                        };
-                        client_connections.push(client_connection);
-                    }
-                    Err(_) => (),
-                };
+                if client_connections.len() < MAX_PLAYERS {
+                    let (intent_sender, intent_receiver) = channel::<ClientIntent>();
+                    let (event_sender, event_receiver) = channel::<ServerEvent>();
+                    let server_connection = ServerConnection {
+                        intent_sender,
+                        event_receiver,
+                    };
+                    match request.temporary_sender.send(JoinReply::Accepted { server_connection }) {
+                        Ok(_) => {
+                            let client_connection = ClientConnection {
+                                intent_receiver,
+                                event_sender,
+                            };
+                            client_connections.push(client_connection);
+                        }
+                        Err(_) => (),
+                    };
+                } else {
+                    let _ = request.temporary_sender.send(JoinReply::Denied); // Can only error if connection is lost anyway
+                }
             }
             Err(TryRecvError::Empty) => break,
             Err(TryRecvError::Disconnected) => return TickOutcome::Disconnected,
