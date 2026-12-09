@@ -1,5 +1,5 @@
 use super::chunk_generator::ChunkGenerator;
-use super::simulation::PlayerInfo;
+use super::RENDER_DISTANCE;
 use shared::{
     block::BlockType,
     chunk::{Chunk, ChunkLookup},
@@ -38,16 +38,9 @@ impl World {
         }
     }
 
-    pub fn update(&mut self, player_infos: &Vec<PlayerInfo>, render_distance: i32) -> ServerChunkChanges {
+    pub fn update(&mut self, render_area: &HashSet<(i32, i32)>) -> ServerChunkChanges {
         let mut loaded_chunks: Vec<ChunkPos> = Vec::new();
         let mut unloaded_chunks: Vec<ChunkPos> = Vec::new();
-        let mut render_area = HashSet::new();
-        for player_info in player_infos {
-            let player_position = DVec3::new(player_info.body.x as f64, player_info.body.y as f64, player_info.body.z as f64);
-            let (active_chunk, _, _, _) = world_to_chunk_local(player_position);
-            let player_render_area: HashSet<(i32, i32)> = calculate_render_area(active_chunk, render_distance);
-            render_area.extend(player_render_area);
-        }
         self.evict_chunks_outside_render_area(&render_area, &mut unloaded_chunks);
         self.request_pending_chunks(&render_area);
         self.render_pending_chunks(&render_area, &mut loaded_chunks);
@@ -127,11 +120,12 @@ impl World {
     }
 }
 
-fn calculate_render_area(active_chunk: ChunkPos, render_distance: i32) -> HashSet<(i32, i32)> {
+pub fn calculate_render_area(player_position: DVec3) -> HashSet<(i32, i32)> {
+    let (active_chunk, _, _, _) = world_to_chunk_local(player_position);
     let mut target_columns: HashSet<(i32, i32)> = HashSet::new();
-    if render_distance >= 0 {
-        for dz in -render_distance..=render_distance {
-            for dx in -render_distance..=render_distance {
+    if RENDER_DISTANCE >= 0 {
+        for dz in -RENDER_DISTANCE..=RENDER_DISTANCE {
+            for dx in -RENDER_DISTANCE..=RENDER_DISTANCE {
                 let chunk_x = active_chunk.x + dx;
                 let chunk_z = active_chunk.z + dz;
                 target_columns.insert((chunk_x, chunk_z));
@@ -155,21 +149,6 @@ mod tests {
     use super::*;
     use shared::chunk::CHUNK_SIZE;
     use shared::grid::ChunkPos;
-
-    // Total number of columns should equal (2r+1)^2, where r is the render distance.
-    #[test]
-    fn render_distance_one_returns_nine_columns() {
-        let active_chunk = ChunkPos { x: 0, y: 0, z: 0 };
-        let render_area = calculate_render_area(active_chunk, 1);
-        assert_eq!(render_area.len(), 9); // 3x3
-    }
-
-    #[test]
-    fn render_distance_three_returns_forty_nine_columns() {
-        let active_chunk = ChunkPos { x: 0, y: 0, z: 0 };
-        let render_area = calculate_render_area(active_chunk, 3);
-        assert_eq!(render_area.len(), 49); // 7x7
-    }
 
     #[test]
     fn zero_render_distance_returns_active_chunk() {

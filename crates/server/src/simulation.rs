@@ -1,8 +1,10 @@
+use super::world::calculate_render_area;
 use super::world::World;
+use glam::DVec3;
 use shared::player_collision::Body;
 use shared::protocol::{ClientIntent, JoinReply, JoinRequest, ServerConnection, ServerEvent};
 use shared::{chunk::Chunk, grid::ChunkPos};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
@@ -25,6 +27,7 @@ pub struct PlayerInfo {
     pub connection: ClientConnection,
     pub body: Body,
     pub streamed_chunks: HashMap<ChunkPos, Arc<Chunk>>,
+    pub render_area: HashSet<(i32, i32)>,
 }
 
 pub struct ClientConnection {
@@ -73,8 +76,24 @@ fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation
             }
         }
         disconnect_players(disconnected, simulation);
+        let render_area = recalculate_total_render_area(simulation);
+        simulation.current_world.update(&render_area);
+        send_server_events();
         sleep_loop(&mut next_tick, simulation);
     }
+}
+
+fn send_server_events() {}
+
+fn recalculate_total_render_area(simulation: &mut Simulation) -> HashSet<(i32, i32)> {
+    let mut render_area = HashSet::new();
+    for player_info in simulation.players.iter_mut() {
+        let player_position = DVec3::new(player_info.body.x as f64, player_info.body.y as f64, player_info.body.z as f64);
+        let player_render_area: HashSet<(i32, i32)> = calculate_render_area(player_position);
+        render_area.extend(&player_render_area);
+        player_info.render_area = player_render_area;
+    }
+    render_area
 }
 
 fn disconnect_players(disconnected: Vec<usize>, simulation: &mut Simulation) {
@@ -113,7 +132,8 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, player_infos: &mut Vec<P
                                 body: Body::new(),
                                 streamed_chunks: HashMap::new(),
                             });
-                            // What happens to new player? I take that player needs an id that we can look back in storage and see where player is?
+                            // What happens to returning player? I take that player needs an id that we can
+                            // look in storage and see where player is?
                         }
                         Err(_) => (),
                     };
