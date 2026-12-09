@@ -1,12 +1,12 @@
 use super::{chunk::Chunk, grid::ChunkPos};
-use glam::DVec3;
+use glam::Vec3;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 
 pub enum ClientIntent {
-    MovePlayer { position: DVec3, velocity: u32 },
-    BreakBlock { position: DVec3 },
-    PlaceBlock { position: DVec3 },
+    MovePlayer { position: Vec3 },
+    BreakBlock { position: Vec3 },
+    PlaceBlock { position: Vec3 },
     Shutdown,
 }
 

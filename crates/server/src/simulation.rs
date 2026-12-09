@@ -1,6 +1,10 @@
 use super::world::World;
+use shared::player_collision::Body;
 use shared::protocol::{ClientIntent, JoinReply, JoinRequest, ServerConnection, ServerEvent};
+use shared::{chunk::Chunk, grid::ChunkPos};
+use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -13,8 +17,14 @@ const MAX_INTENTS_PER_TICK: u32 = 100;
 
 struct Simulation {
     current_world: World,
-    players: Vec<ClientConnection>,
+    players: Vec<PlayerInfo>,
     tick_count: u64,
+}
+
+struct PlayerInfo {
+    connection: ClientConnection,
+    body: Body,
+    streamed_chunks: HashMap<ChunkPos, Arc<Chunk>>,
 }
 
 pub struct ClientConnection {
@@ -55,8 +65,8 @@ fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation
             break;
         }
         let mut disconnected = Vec::new();
-        for (index, player) in simulation.players.iter().enumerate() {
-            match process_intents(player) {
+        for (index, player_info) in simulation.players.iter_mut().enumerate() {
+            match process_intents(player_info) {
                 TickOutcome::Continue => (),
                 TickOutcome::Disconnected => disconnected.push(index),
                 TickOutcome::Shutdown => break 'server, // Anyone can shut down server atm, instead of just host
@@ -74,17 +84,18 @@ fn disconnect_players(disconnected: Vec<usize>, simulation: &mut Simulation) {
 }
 
 fn sleep_loop(next_tick: &mut Instant, simulation: &mut Simulation) {
+    // What if the server stalls?
     let time_left = next_tick.saturating_duration_since(Instant::now());
     std::thread::sleep(time_left);
     *next_tick += TICK_DURATION;
     simulation.tick_count += 1;
 }
 
-fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut Vec<ClientConnection>) -> TickOutcome {
+fn process_joins(join_receiver: &Receiver<JoinRequest>, player_infos: &mut Vec<PlayerInfo>) -> TickOutcome {
     for _ in 0..MAX_JOINS_PER_TICK {
         match join_receiver.try_recv() {
             Ok(request) => {
-                if client_connections.len() < MAX_PLAYERS {
+                if player_infos.len() < MAX_PLAYERS {
                     let (intent_sender, intent_receiver) = channel::<ClientIntent>();
                     let (event_sender, event_receiver) = channel::<ServerEvent>();
                     let server_connection = ServerConnection {
@@ -97,7 +108,12 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut
                                 intent_receiver,
                                 event_sender,
                             };
-                            client_connections.push(client_connection);
+                            player_infos.push(PlayerInfo {
+                                connection: client_connection,
+                                body: Body::new(),
+                                streamed_chunks: HashMap::new(),
+                            });
+                            // What happens to new player? I take that player needs an id that we can look back in storage and see where player is?
                         }
                         Err(_) => (),
                     };
@@ -112,10 +128,14 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, client_connections: &mut
     TickOutcome::Continue
 }
 
-fn process_intents(connection: &ClientConnection) -> TickOutcome {
+fn process_intents(player_info: &mut PlayerInfo) -> TickOutcome {
     for _ in 0..MAX_INTENTS_PER_TICK {
-        match connection.intent_receiver.try_recv() {
-            Ok(ClientIntent::MovePlayer { position, velocity }) => { // Send ServerEvent to Client that player move is accepted
+        match player_info.connection.intent_receiver.try_recv() {
+            Ok(ClientIntent::MovePlayer { position }) => {
+                // Still need to validate that move is allowed
+                player_info.body.x = position.x;
+                player_info.body.y = position.y;
+                player_info.body.z = position.z;
             }
             Ok(ClientIntent::BreakBlock { position }) => { // Send ServerEvent to Client that player block break is accepted
             }

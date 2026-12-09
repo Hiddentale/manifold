@@ -22,6 +22,20 @@ pub struct Body {
 }
 
 impl Body {
+    pub fn new() -> Body {
+        Body {
+            x: 0.0,
+            y: 90.0,
+            z: 0.0,
+            height: 1.7,
+            half_width: 0.3,
+            forward: Vec3::ZERO,
+            right: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+            on_ground: true,
+            fly_mode: false,
+        }
+    }
     /// Cartesian body-center position.
     pub fn world_position(&self) -> Vec3 {
         Vec3::new(self.x, self.y, self.z)
