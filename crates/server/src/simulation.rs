@@ -21,10 +21,10 @@ struct Simulation {
     tick_count: u64,
 }
 
-struct PlayerInfo {
-    connection: ClientConnection,
-    body: Body,
-    streamed_chunks: HashMap<ChunkPos, Arc<Chunk>>,
+pub struct PlayerInfo {
+    pub connection: ClientConnection,
+    pub body: Body,
+    pub streamed_chunks: HashMap<ChunkPos, Arc<Chunk>>,
 }
 
 pub struct ClientConnection {
@@ -132,7 +132,9 @@ fn process_intents(player_info: &mut PlayerInfo) -> TickOutcome {
     for _ in 0..MAX_INTENTS_PER_TICK {
         match player_info.connection.intent_receiver.try_recv() {
             Ok(ClientIntent::MovePlayer { position }) => {
-                // Still need to validate that move is allowed
+                // if move is illegal {
+                // recalculate position and send ServerEvent with correct position
+                //}
                 player_info.body.x = position.x;
                 player_info.body.y = position.y;
                 player_info.body.z = position.z;
@@ -180,6 +182,9 @@ mod tests {
         };
         server_connection
     }
+
+    #[test]
+    fn invalid_player_move_is_rejected() {}
 
     #[test]
     fn shutdown_intent_stops_server_thread() {

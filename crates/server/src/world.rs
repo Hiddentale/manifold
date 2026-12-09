@@ -1,4 +1,5 @@
 use super::chunk_generator::ChunkGenerator;
+use super::simulation::PlayerInfo;
 use shared::{
     block::BlockType,
     chunk::{Chunk, ChunkLookup},
@@ -37,11 +38,16 @@ impl World {
         }
     }
 
-    pub fn update(&mut self, player_position: DVec3, render_distance: i32) -> ServerChunkChanges {
+    pub fn update(&mut self, player_infos: &Vec<PlayerInfo>, render_distance: i32) -> ServerChunkChanges {
         let mut loaded_chunks: Vec<ChunkPos> = Vec::new();
         let mut unloaded_chunks: Vec<ChunkPos> = Vec::new();
-        let (active_chunk, _, _, _) = world_to_chunk_local(player_position);
-        let render_area: HashSet<(i32, i32)> = calculate_render_area(active_chunk, render_distance);
+        let mut render_area = HashSet::new();
+        for player_info in player_infos {
+            let player_position = DVec3::new(player_info.body.x as f64, player_info.body.y as f64, player_info.body.z as f64);
+            let (active_chunk, _, _, _) = world_to_chunk_local(player_position);
+            let player_render_area: HashSet<(i32, i32)> = calculate_render_area(active_chunk, render_distance);
+            render_area.extend(player_render_area);
+        }
         self.evict_chunks_outside_render_area(&render_area, &mut unloaded_chunks);
         self.request_pending_chunks(&render_area);
         self.render_pending_chunks(&render_area, &mut loaded_chunks);
