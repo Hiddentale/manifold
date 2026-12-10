@@ -11,8 +11,8 @@ pub enum ClientIntent {
 }
 
 pub enum ServerEvent {
-    ChunkLoaded { position: ChunkPos, chunk: Arc<Chunk> },
-    ChunkUnloaded { position: ChunkPos },
+    ChunkLoaded { chunk_pos: ChunkPos, chunk: Arc<Chunk> },
+    ChunksUnloaded { chunks_positions: Vec<ChunkPos> },
 }
 
 pub struct ServerConnection {

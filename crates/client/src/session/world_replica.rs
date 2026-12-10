@@ -18,13 +18,13 @@ impl WorldReplica {
     }
     pub fn apply(&mut self, event: ServerEvent, chunk_changes: &mut ClientChunkChanges) {
         match event {
-            ServerEvent::ChunkLoaded { position, chunk } => {
-                self.chunks.insert(position, chunk);
-                chunk_changes.loaded_chunks.push(position);
+            ServerEvent::ChunkLoaded { chunk_pos, chunk } => {
+                self.chunks.insert(chunk_pos, chunk);
+                chunk_changes.loaded_chunks.push(chunk_pos);
             }
-            ServerEvent::ChunkUnloaded { position } => {
-                self.chunks.remove(&position);
-                chunk_changes.unloaded_chunks.push(position);
+            ServerEvent::ChunksUnloaded { chunks_positions } => {
+                self.chunks.remove(&chunks_positions);
+                chunk_changes.unloaded_chunks.push(chunks_positions);
             }
         }
     }

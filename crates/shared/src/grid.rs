@@ -1,7 +1,10 @@
 //! Flat world coordinate space.
 
+use crate::chunk::{Chunk, ChunkLookup};
+
 use super::chunk::CHUNK_SIZE;
 use glam::DVec3;
+use std::ops::Add;
 
 /// The position of a Chunk in the Z^3 lattice, coordinates
 /// are the corner of the Chunk where all three coordinates are simultaneously smallest.
@@ -23,6 +26,17 @@ impl ChunkPos {
             x: self.x + dx,
             y: self.y + dy,
             z: self.z + dz,
+        }
+    }
+}
+
+impl Add for ChunkPos {
+    type Output = ChunkPos;
+    fn add(self, other: ChunkPos) -> ChunkPos {
+        ChunkPos {
+            x: self.x + other.x,
+            y: self.y + other.y,
+            z: self.z + other.z,
         }
     }
 }

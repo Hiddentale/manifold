@@ -1,12 +1,11 @@
 use super::world::calculate_render_area;
 use super::world::World;
 use glam::DVec3;
+use shared::grid::ChunkPos;
 use shared::player_collision::Body;
 use shared::protocol::{ClientIntent, JoinReply, JoinRequest, ServerConnection, ServerEvent};
-use shared::{chunk::Chunk, grid::ChunkPos};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
-use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -26,8 +25,8 @@ struct Simulation {
 pub struct PlayerInfo {
     pub connection: ClientConnection,
     pub body: Body,
-    pub streamed_chunks: HashMap<ChunkPos, Arc<Chunk>>,
-    pub render_area: HashSet<(i32, i32)>,
+    pub streamed_chunks: HashSet<ChunkPos>,
+    pub render_area: HashSet<ChunkPos>,
 }
 
 pub struct ClientConnection {
@@ -78,18 +77,44 @@ fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation
         disconnect_players(disconnected, simulation);
         let render_area = recalculate_total_render_area(simulation);
         simulation.current_world.update(&render_area);
-        send_server_events();
+        send_server_chunk_events(simulation);
         sleep_loop(&mut next_tick, simulation);
     }
 }
 
-fn send_server_events() {}
+fn send_server_chunk_events(simulation: &mut Simulation) {
+    for player_info in simulation.players.iter_mut() {
+        let unloaded_chunks: Vec<ChunkPos> = player_info.streamed_chunks.difference(&player_info.render_area).copied().collect();
+        if !unloaded_chunks.is_empty() {
+            if let Ok(_) = player_info.connection.event_sender.send(ServerEvent::ChunksUnloaded {
+                chunks_positions: unloaded_chunks.clone(),
+            }) {
+                for chunk_pos in unloaded_chunks {
+                    player_info.streamed_chunks.remove(&chunk_pos);
+                }
+            };
+        }
+        let loaded_chunks = player_info.render_area.difference(&player_info.streamed_chunks);
+        let mut chunks_sent_this_tick: Vec<ChunkPos> = Vec::new();
+        for chunk_pos in loaded_chunks {
+            if let Some(chunk) = simulation.current_world.get_chunk_at(chunk_pos) {
+                if let Ok(_) = player_info.connection.event_sender.send(ServerEvent::ChunkLoaded {
+                    chunk_pos: *chunk_pos,
+                    chunk,
+                }) {
+                    chunks_sent_this_tick.push(*chunk_pos);
+                }
+            };
+        }
+        player_info.streamed_chunks.extend(chunks_sent_this_tick.iter());
+    }
+}
 
-fn recalculate_total_render_area(simulation: &mut Simulation) -> HashSet<(i32, i32)> {
-    let mut render_area = HashSet::new();
+fn recalculate_total_render_area(simulation: &mut Simulation) -> HashSet<ChunkPos> {
+    let mut render_area: HashSet<ChunkPos> = HashSet::new();
     for player_info in simulation.players.iter_mut() {
         let player_position = DVec3::new(player_info.body.x as f64, player_info.body.y as f64, player_info.body.z as f64);
-        let player_render_area: HashSet<(i32, i32)> = calculate_render_area(player_position);
+        let player_render_area: HashSet<ChunkPos> = calculate_render_area(player_position);
         render_area.extend(&player_render_area);
         player_info.render_area = player_render_area;
     }
@@ -128,9 +153,11 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, player_infos: &mut Vec<P
                                 event_sender,
                             };
                             player_infos.push(PlayerInfo {
+                                // No persistence yet
                                 connection: client_connection,
                                 body: Body::new(),
-                                streamed_chunks: HashMap::new(),
+                                streamed_chunks: HashSet::new(),
+                                render_area: HashSet::new(),
                             });
                             // What happens to returning player? I take that player needs an id that we can
                             // look in storage and see where player is?
@@ -159,9 +186,15 @@ fn process_intents(player_info: &mut PlayerInfo) -> TickOutcome {
                 player_info.body.y = position.y;
                 player_info.body.z = position.z;
             }
-            Ok(ClientIntent::BreakBlock { position }) => { // Send ServerEvent to Client that player block break is accepted
+            Ok(ClientIntent::BreakBlock { position }) => {
+                // if break block is illegal {
+                // Send ServerEvent with denied
+                //}
             }
-            Ok(ClientIntent::PlaceBlock { position }) => { // Send ServerEvent to Client that player block place is accepted
+            Ok(ClientIntent::PlaceBlock { position }) => {
+                // if place block is illegal {
+                // Send ServerEvent with denied
+                //}
             }
             Ok(ClientIntent::Shutdown) => return TickOutcome::Shutdown,
             Err(TryRecvError::Empty) => break,
