@@ -43,7 +43,7 @@ impl World {
         let mut unloaded_chunks: Vec<ChunkPos> = Vec::new();
         self.evict_chunks_outside_render_area(render_area, &mut unloaded_chunks);
         self.request_pending_chunks(&render_area);
-        self.render_pending_chunks(&render_area, &mut loaded_chunks);
+        self.store_finished_chunks(&render_area, &mut loaded_chunks);
 
         ServerChunkChanges {
             loaded_chunks,
@@ -66,30 +66,20 @@ impl World {
     }
 
     fn request_pending_chunks(&mut self, render_area: &HashSet<ChunkPos>) {
-        let mut chunk_world_positions: HashSet<(i32, i32)> = HashSet::new();
         for chunk_pos in render_area {
-            chunk_world_positions.insert((chunk_pos.x, chunk_pos.z));
-        }
-        for (chunk_x, chunk_z) in chunk_world_positions {
-            // Still need to change this, to only check if certain area is not there, not if the whole column is not there.
-            let any_loaded = (TERRAIN_MIN_CY..=TERRAIN_MAX_CY).any(|cy| self.chunks.contains_key(&ChunkPos::new(chunk_x, cy, chunk_z)));
-            if !any_loaded && !self.generator.is_pending(chunk_x, chunk_z) {
-                self.generator.request(chunk_x, chunk_z);
+            if !self.chunks.contains_key(chunk_pos) {
+                self.generator.request(chunk_pos);
             }
         }
     }
 
-    fn render_pending_chunks(&mut self, render_area: &HashSet<ChunkPos>, loaded_chunks: &mut Vec<ChunkPos>) {
-        for chunk_column in self.generator.receive() {
-            for (i, chunk) in chunk_column.chunks.into_iter().enumerate() {
-                let chunk_y = TERRAIN_MIN_CY + i as i32;
-                let chunk_pos = ChunkPos::new(chunk_column.chunk_x, chunk_y, chunk_column.chunk_z);
-                if !chunk_in_render_area(render_area, chunk_pos) {
-                    continue;
-                }
-                loaded_chunks.push(chunk_pos);
-                self.chunks.insert(chunk_pos, Arc::new(chunk));
+    fn store_finished_chunks(&mut self, render_area: &HashSet<ChunkPos>, loaded_chunks: &mut Vec<ChunkPos>) {
+        for chunk_info in self.generator.receive() {
+            if !chunk_in_render_area(render_area, chunk_info.chunk_pos) {
+                continue;
             }
+            loaded_chunks.push(chunk_info.chunk_pos);
+            self.chunks.insert(chunk_info.chunk_pos, Arc::new(chunk_info.chunk));
         }
     }
 

@@ -1,45 +1,41 @@
-use super::terrain;
+use super::terrain::generate_chunk;
+use super::terrain::WorldNoises;
 use crossbeam_channel::{Receiver, Sender};
 use shared::chunk::Chunk;
+use shared::grid::ChunkPos;
 use std::collections::HashSet;
 use std::thread;
 
 const WORKER_COUNT: usize = 4;
 
-pub struct GeneratedColumn {
-    pub chunk_x: i32,
-    pub chunk_z: i32,
-    pub chunks: Vec<Chunk>,
+pub struct GeneratedChunk {
+    pub chunk_pos: ChunkPos,
+    pub chunk: Chunk,
 }
 
-#[derive(Copy, Clone, Hash, PartialEq, Eq)]
-struct ColumnKey {
-    chunk_x: i32,
-    chunk_z: i32,
-}
-
-/// Manages background threads that generate terrain columns.
+/// Manages background threads that generate chunks.
 /// Main thread sends requests, workers generate, main thread receives results.
 pub struct ChunkGenerator {
-    request_sender: Sender<ColumnKey>,
-    result_receiver: Receiver<GeneratedColumn>,
-    pending: HashSet<ColumnKey>,
+    request_sender: Sender<ChunkPos>,
+    result_receiver: Receiver<GeneratedChunk>,
+    pending: HashSet<ChunkPos>,
     _workers: Vec<thread::JoinHandle<()>>,
 }
 
 impl ChunkGenerator {
     pub fn new(seed: u32) -> Self {
-        let (request_sender, request_receiver) = crossbeam_channel::unbounded::<ColumnKey>();
-        let (result_sender, result_receiver) = crossbeam_channel::unbounded::<GeneratedColumn>();
+        let (request_sender, request_receiver) = crossbeam_channel::unbounded::<ChunkPos>();
+        let (result_sender, result_receiver) = crossbeam_channel::unbounded::<GeneratedChunk>();
 
         let mut workers = Vec::with_capacity(WORKER_COUNT);
         for _ in 0..WORKER_COUNT {
             let request = request_receiver.clone();
             let result = result_sender.clone();
+            let noises = WorldNoises::new(seed);
             workers.push(thread::spawn(move || {
-                while let Ok(ColumnKey { chunk_x, chunk_z }) = request.recv() {
-                    let chunks = terrain::generate_column(chunk_x, chunk_z, seed);
-                    if result.send(GeneratedColumn { chunk_x, chunk_z, chunks }).is_err() {
+                while let Ok(chunk_pos) = request.recv() {
+                    let chunk = generate_chunk(chunk_pos, &noises);
+                    if result.send(GeneratedChunk { chunk_pos, chunk }).is_err() {
                         break;
                     }
                 }
@@ -54,30 +50,30 @@ impl ChunkGenerator {
         }
     }
 
-    /// Requests generation of a column if not already pending.
-    pub fn request(&mut self, chunk_x: i32, chunk_z: i32) {
-        let key = ColumnKey { chunk_x, chunk_z };
-        if self.pending.insert(key) {
-            let _ = self.request_sender.send(key);
+    /// Requests generation of a chunk if not already pending.
+    pub fn request(&mut self, chunk_pos: &ChunkPos) {
+        if self.pending.insert(*chunk_pos) {
+            let _ = self.request_sender.send(*chunk_pos);
         }
     }
 
-    /// Drains all completed columns (non-blocking). Returns them for the caller to insert.
-    pub fn receive(&mut self) -> Vec<GeneratedColumn> {
+    /// Drains all completed chunks (non-blocking). Returns them for the caller to insert.
+    pub fn receive(&mut self) -> Vec<GeneratedChunk> {
         let mut results = Vec::new();
-        while let Ok(col) = self.result_receiver.try_recv() {
-            self.pending.remove(&ColumnKey {
-                chunk_x: col.chunk_x,
-                chunk_z: col.chunk_z,
+        while let Ok(generated_chunk) = self.result_receiver.try_recv() {
+            self.pending.remove(&ChunkPos {
+                x: generated_chunk.chunk_pos.x,
+                y: generated_chunk.chunk_pos.y,
+                z: generated_chunk.chunk_pos.z,
             });
-            results.push(col);
+            results.push(generated_chunk);
         }
         results
     }
 
-    /// Returns true if a column is currently queued or being generated.
-    pub fn is_pending(&self, chunk_x: i32, chunk_z: i32) -> bool {
-        self.pending.contains(&ColumnKey { chunk_x, chunk_z })
+    /// Returns true if a chunk is currently queued or being generated.
+    pub fn is_pending(&self, chunk_pos: ChunkPos) -> bool {
+        self.pending.contains(&chunk_pos)
     }
 }
 

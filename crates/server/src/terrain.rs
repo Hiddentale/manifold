@@ -1,8 +1,10 @@
 use super::biome::{self, Biome};
+use super::biome::{subsurface_block, surface_block};
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin, RidgedMulti};
 use shared::{
     block::BlockType,
     chunk::{Chunk, CHUNK_SIZE},
+    grid::ChunkPos,
 };
 use shared::{TERRAIN_MAX_CY, TERRAIN_MIN_CY};
 
@@ -211,37 +213,35 @@ pub(crate) fn compute_height_from_params(noises: &WorldNoises, x: f64, z: f64, c
     height.clamp(MIN_HEIGHT as f64, MAX_HEIGHT as f64) as usize
 }
 
-/// Generates a full column of chunks by evaluating a density function at
-/// every block.
-pub fn generate_column(chunk_x: i32, chunk_z: i32, seed: u32) -> Vec<Chunk> {
-    let noises = WorldNoises::new(seed);
-    let mut chunks: Vec<Chunk> = (0..CHUNK_LAYERS).map(|_| Chunk::new(BlockType::Air)).collect();
-
+/// Generates a chunk by evaluating a density function at every block.
+pub(crate) fn generate_chunk(chunk_pos: ChunkPos, noises: &WorldNoises) -> Chunk {
+    let mut chunk = Chunk::new(BlockType::Air);
     for z in 0..CHUNK_SIZE {
         for x in 0..CHUNK_SIZE {
-            fill_density_column(&mut chunks, chunk_x, chunk_z, x, z, &noises);
-        }
-    }
+            let world_x = chunk_pos.x as f64 * CHUNK_SIZE as f64 + x as f64 + 0.5;
+            let world_z = chunk_pos.z as f64 * CHUNK_SIZE as f64 + z as f64 + 0.5;
+            let terrain_params = sample_terrain_paramaters(noises, world_x, world_z);
+            let surface_block = surface_block(terrain_params.biome);
+            let subsurface_block = subsurface_block(terrain_params.biome);
 
-    chunks
-}
-
-fn fill_density_column(chunks: &mut [Chunk], chunk_x: i32, chunk_z: i32, x: usize, z: usize, noises: &WorldNoises) {
-    let world_x = chunk_x as f64 * CHUNK_SIZE as f64 + x as f64 + 0.5;
-    let world_z = chunk_z as f64 * CHUNK_SIZE as f64 + z as f64 + 0.5;
-    let params = sample_terrain_paramaters(noises, world_x, world_z);
-    let surface_block = biome::surface_block(params.biome);
-    let subsurface_block = biome::subsurface_block(params.biome);
-
-    for (chunk_y, chunk) in chunks.iter_mut().enumerate().take(CHUNK_LAYERS) {
-        for local_y in 0..CHUNK_SIZE {
-            let world_y = (chunk_y * CHUNK_SIZE + local_y) as f64;
-            let block = find_blocktype(world_x, world_y, world_z, params.surface_height, surface_block, subsurface_block, noises);
-            if block != BlockType::Air {
-                chunk.set_block_at(x, local_y, z, block);
+            for y in 0..CHUNK_SIZE {
+                let world_y = (chunk_pos.y * CHUNK_SIZE as i32 + y as i32) as f64;
+                let block = find_blocktype(
+                    world_x,
+                    world_y,
+                    world_z,
+                    terrain_params.surface_height,
+                    surface_block,
+                    subsurface_block,
+                    noises,
+                );
+                if block != BlockType::Air {
+                    chunk.set_block_at(x, y, z, block);
+                }
             }
         }
     }
+    chunk
 }
 
 const SURFACE_DEPTH: usize = 1;
