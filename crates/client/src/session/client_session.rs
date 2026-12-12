@@ -1,13 +1,17 @@
 use super::player::LocalPlayer;
 use super::world_replica::WorldReplica;
+use crate::session::chunk_changes::ClientChunkChanges;
 use shared::protocol::{ClientIntent, ServerEvent};
-
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+const MAX_EVENTS_PER_FRAME: u32 = 10000;
 
 pub struct NetworkingHandle {
     outgoing: Sender<ClientIntent>,
     incoming: Receiver<ServerEvent>,
 }
+
+#[derive(Debug)]
+pub struct ConnectionLost;
 
 pub struct Session {
     pub local_player: LocalPlayer,
@@ -27,5 +31,31 @@ impl Session {
                 incoming: receiver,
             },
         }
+    }
+    pub fn process_events(&mut self) -> Result<ClientChunkChanges, ConnectionLost> {
+        let mut chunk_changes = ClientChunkChanges {
+            loaded_chunks: Vec::new(),
+            unloaded_chunks: Vec::new(),
+        };
+        for _ in 0..MAX_EVENTS_PER_FRAME {
+            match self.networking_handle.incoming.try_recv() {
+                Ok(ServerEvent::ChunkLoaded { position, chunk }) => {
+                    chunk_changes.loaded_chunks.push(position);
+                    self.world_replica.load_chunk(position, chunk);
+                }
+                Ok(ServerEvent::ChunksUnloaded { positions }) => {
+                    self.world_replica.unload_chunks(&positions);
+                    chunk_changes.unloaded_chunks.extend(positions);
+                }
+                Ok(ServerEvent::MovePlayer { position }) => {
+                    self.local_player.body.x = position.x;
+                    self.local_player.body.y = position.y;
+                    self.local_player.body.z = position.z;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return Err(ConnectionLost),
+            }
+        }
+        Ok(chunk_changes)
     }
 }

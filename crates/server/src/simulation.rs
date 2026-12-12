@@ -87,7 +87,7 @@ fn send_server_chunk_events(simulation: &mut Simulation) {
         let unloaded_chunks: Vec<ChunkPos> = player_info.streamed_chunks.difference(&player_info.render_area).copied().collect();
         if !unloaded_chunks.is_empty() {
             if let Ok(_) = player_info.connection.event_sender.send(ServerEvent::ChunksUnloaded {
-                chunks_positions: unloaded_chunks.clone(),
+                positions: unloaded_chunks.clone(),
             }) {
                 for chunk_pos in unloaded_chunks {
                     player_info.streamed_chunks.remove(&chunk_pos);
@@ -98,10 +98,11 @@ fn send_server_chunk_events(simulation: &mut Simulation) {
         let mut chunks_sent_this_tick: Vec<ChunkPos> = Vec::new();
         for chunk_pos in loaded_chunks {
             if let Some(chunk) = simulation.current_world.get_chunk_at(chunk_pos) {
-                if let Ok(_) = player_info.connection.event_sender.send(ServerEvent::ChunkLoaded {
-                    chunk_pos: *chunk_pos,
-                    chunk,
-                }) {
+                if let Ok(_) = player_info
+                    .connection
+                    .event_sender
+                    .send(ServerEvent::ChunkLoaded { position: *chunk_pos, chunk })
+                {
                     chunks_sent_this_tick.push(*chunk_pos);
                 }
             };

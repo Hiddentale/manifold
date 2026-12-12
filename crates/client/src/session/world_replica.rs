@@ -1,5 +1,3 @@
-use super::chunk_changes::ClientChunkChanges;
-use shared::protocol::ServerEvent;
 use shared::{
     chunk::{Chunk, ChunkLookup},
     grid::ChunkPos,
@@ -16,18 +14,12 @@ impl WorldReplica {
     pub fn new() -> WorldReplica {
         Self { chunks: HashMap::new() }
     }
-    pub fn apply(&mut self, event: ServerEvent, chunk_changes: &mut ClientChunkChanges) {
-        match event {
-            ServerEvent::ChunkLoaded { chunk_pos, chunk } => {
-                self.chunks.insert(chunk_pos, chunk);
-                chunk_changes.loaded_chunks.push(chunk_pos);
-            }
-            ServerEvent::ChunksUnloaded { chunks_positions } => {
-                for chunk in chunks_positions {
-                    self.chunks.remove(&chunk);
-                    chunk_changes.unloaded_chunks.push(chunk);
-                }
-            }
+    pub fn load_chunk(&mut self, position: ChunkPos, chunk: Arc<Chunk>) {
+        self.chunks.insert(position, chunk);
+    }
+    pub fn unload_chunks(&mut self, positions: &[ChunkPos]) {
+        for position in positions {
+            self.chunks.remove(position);
         }
     }
 }
