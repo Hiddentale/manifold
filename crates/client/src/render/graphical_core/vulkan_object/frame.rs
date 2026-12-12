@@ -1,5 +1,4 @@
 //! Per-frame rendering: world frames, menu frames, and chunk streaming.
-
 use super::super::camera::{update_uniform_buffer, Camera, EyeMatrices};
 use super::super::{
     commands::{begin_render_pass, draw_sky, record_vertex_pull_command_buffer},
@@ -8,30 +7,10 @@ use super::super::{
     MAX_FRAMES_IN_FLIGHT,
 };
 use super::{VulkanApplication, TIMING_QUERY_COUNT};
-use crate::session::world_replica::WorldReplica;
 use shared::chunk::ChunkLookup;
-use shared::grid::ChunkPos;
-use shared::{TERRAIN_MAX_CY, TERRAIN_MIN_CY};
+use shared::grid::{ChunkPos, FACE_NEIGHBOR_OFFSETS};
 use vulkan_rust::vk;
 use winit::window::Window;
-
-fn neighbors_all_completely_solid(world: &WorldReplica, chunk_pos: ChunkPos) -> bool {
-    let neighbor_solid = |neighbor_pos: ChunkPos| -> bool {
-        match world.get_chunk_at(&neighbor_pos) {
-            Some(chunk) => chunk.contains_no_air(),
-            None => (TERRAIN_MIN_CY..=TERRAIN_MAX_CY).contains(&neighbor_pos.y),
-        }
-    };
-    let neighbors = [
-        chunk_pos + ChunkPos { x: 1, y: 0, z: 0 },
-        chunk_pos + ChunkPos { x: -1, y: 0, z: 0 },
-        chunk_pos + ChunkPos { x: 0, y: 1, z: 0 },
-        chunk_pos + ChunkPos { x: 0, y: -1, z: 0 },
-        chunk_pos + ChunkPos { x: 0, y: 0, z: 1 },
-        chunk_pos + ChunkPos { x: 0, y: 0, z: -1 },
-    ];
-    neighbors.iter().all(|&neighbor_pos| neighbor_solid(neighbor_pos))
-}
 
 impl VulkanApplication {
     /// Acquires a swapchain image, submits the command buffer, and presents the result.

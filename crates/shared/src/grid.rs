@@ -29,6 +29,15 @@ impl Add for ChunkPos {
     }
 }
 
+pub const FACE_NEIGHBOR_OFFSETS: [ChunkPos; 6] = [
+    ChunkPos { x: 1, y: 0, z: 0 },
+    ChunkPos { x: -1, y: 0, z: 0 },
+    ChunkPos { x: 0, y: 1, z: 0 },
+    ChunkPos { x: 0, y: -1, z: 0 },
+    ChunkPos { x: 0, y: 0, z: 1 },
+    ChunkPos { x: 0, y: 0, z: -1 },
+];
+
 /// The chunk that owns the given world-space coordinate and the specific coordinate in that chunk in
 /// local chunk coordinates.
 pub fn world_to_chunk_local(world_coordinates: DVec3) -> (ChunkPos, usize, usize, usize) {
