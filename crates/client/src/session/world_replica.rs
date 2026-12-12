@@ -23,8 +23,10 @@ impl WorldReplica {
                 chunk_changes.loaded_chunks.push(chunk_pos);
             }
             ServerEvent::ChunksUnloaded { chunks_positions } => {
-                self.chunks.remove(&chunks_positions);
-                chunk_changes.unloaded_chunks.push(chunks_positions);
+                for chunk in chunks_positions {
+                    self.chunks.remove(&chunk);
+                    chunk_changes.unloaded_chunks.push(chunk);
+                }
             }
         }
     }

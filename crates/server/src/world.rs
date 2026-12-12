@@ -6,7 +6,6 @@ use shared::{
     grid::{world_to_chunk_local, ChunkPos},
     metric::MetricField,
 };
-use shared::{TERRAIN_MAX_CY, TERRAIN_MIN_CY};
 
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
@@ -16,11 +15,6 @@ pub struct World {
     chunks: HashMap<ChunkPos, Arc<Chunk>>,
     generator: ChunkGenerator,
     metric: MetricField,
-}
-
-pub struct ServerChunkChanges {
-    pub loaded_chunks: Vec<ChunkPos>,
-    pub unloaded_chunks: Vec<ChunkPos>,
 }
 
 impl ChunkLookup for World {
@@ -38,29 +32,22 @@ impl World {
         }
     }
 
-    pub fn update(&mut self, render_area: &HashSet<ChunkPos>) -> ServerChunkChanges {
-        let mut loaded_chunks: Vec<ChunkPos> = Vec::new();
-        let mut unloaded_chunks: Vec<ChunkPos> = Vec::new();
-        self.evict_chunks_outside_render_area(render_area, &mut unloaded_chunks);
+    pub fn update(&mut self, render_area: &HashSet<ChunkPos>) {
+        // Old chunk requests are not cancelled when a player moves away
+        self.evict_chunks_outside_render_area(render_area);
         self.request_pending_chunks(&render_area);
-        self.store_finished_chunks(&render_area, &mut loaded_chunks);
-
-        ServerChunkChanges {
-            loaded_chunks,
-            unloaded_chunks,
-        }
+        self.store_finished_chunks(&render_area);
     }
 
     pub fn get_chunk_at(&self, chunk_pos: &ChunkPos) -> Option<Arc<Chunk>> {
         self.chunks.get(&chunk_pos).cloned()
     }
 
-    fn evict_chunks_outside_render_area(&mut self, render_area: &HashSet<ChunkPos>, unloaded_chunks: &mut Vec<ChunkPos>) {
+    fn evict_chunks_outside_render_area(&mut self, render_area: &HashSet<ChunkPos>) {
         let chunks: Vec<ChunkPos> = self.chunks.keys().copied().collect();
         for chunk in chunks {
             if !chunk_in_render_area(render_area, chunk) {
                 self.chunks.remove(&chunk);
-                unloaded_chunks.push(chunk);
             }
         }
     }
@@ -73,21 +60,12 @@ impl World {
         }
     }
 
-    fn store_finished_chunks(&mut self, render_area: &HashSet<ChunkPos>, loaded_chunks: &mut Vec<ChunkPos>) {
+    fn store_finished_chunks(&mut self, render_area: &HashSet<ChunkPos>) {
         for chunk_info in self.generator.receive() {
             if !chunk_in_render_area(render_area, chunk_info.chunk_pos) {
                 continue;
             }
-            loaded_chunks.push(chunk_info.chunk_pos);
             self.chunks.insert(chunk_info.chunk_pos, Arc::new(chunk_info.chunk));
-        }
-    }
-
-    pub fn block_solid_at(&self, world_x: i32, world_y: i32, world_z: i32) -> bool {
-        let (chunk_pos, local_x, local_y, local_z) = convert_world_coordinates_to_chunk_coordinates(world_x, world_y, world_z);
-        match self.chunks.get(&chunk_pos) {
-            Some(chunk) => chunk.get_block_at(local_x, local_y, local_z).is_solid(),
-            None => false,
         }
     }
 
@@ -112,10 +90,6 @@ impl World {
             }
             None => false,
         }
-    }
-
-    pub fn chunk_positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.chunks.keys().copied()
     }
 }
 

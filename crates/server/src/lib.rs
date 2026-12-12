@@ -5,4 +5,4 @@ pub mod storage;
 pub mod terrain;
 pub mod world;
 
-const RENDER_DISTANCE: i32 = 16;
+const RENDER_DISTANCE: i32 = 12;

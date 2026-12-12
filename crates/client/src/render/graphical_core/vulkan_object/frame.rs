@@ -23,12 +23,12 @@ fn neighbors_all_completely_solid(world: &WorldReplica, chunk_pos: ChunkPos) -> 
         }
     };
     let neighbors = [
-        chunk_pos.offset(1, 0, 0),
-        chunk_pos.offset(-1, 0, 0),
-        chunk_pos.offset(0, 1, 0),
-        chunk_pos.offset(0, -1, 0),
-        chunk_pos.offset(0, 0, 1),
-        chunk_pos.offset(0, 0, -1),
+        chunk_pos + ChunkPos { x: 1, y: 0, z: 0 },
+        chunk_pos + ChunkPos { x: -1, y: 0, z: 0 },
+        chunk_pos + ChunkPos { x: 0, y: 1, z: 0 },
+        chunk_pos + ChunkPos { x: 0, y: -1, z: 0 },
+        chunk_pos + ChunkPos { x: 0, y: 0, z: 1 },
+        chunk_pos + ChunkPos { x: 0, y: 0, z: -1 },
     ];
     neighbors.iter().all(|&neighbor_pos| neighbor_solid(neighbor_pos))
 }

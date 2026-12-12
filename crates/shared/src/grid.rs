@@ -1,7 +1,4 @@
 //! Flat world coordinate space.
-
-use crate::chunk::{Chunk, ChunkLookup};
-
 use super::chunk::CHUNK_SIZE;
 use glam::DVec3;
 use std::ops::Add;
@@ -18,15 +15,6 @@ pub struct ChunkPos {
 impl ChunkPos {
     pub const fn new(x: i32, y: i32, z: i32) -> Self {
         Self { x, y, z }
-    }
-
-    /// Chunk offset by an integer step on each axis.
-    pub const fn offset(self, dx: i32, dy: i32, dz: i32) -> Self {
-        Self {
-            x: self.x + dx,
-            y: self.y + dy,
-            z: self.z + dz,
-        }
     }
 }
 
@@ -86,11 +74,6 @@ mod tests {
         for local_coordinate in [local_x as f32, local_y as f32, local_z as f32] {
             assert!((0.0..chunk_size).contains(&local_coordinate));
         }
-    }
-
-    #[test]
-    fn offset_moves_by_integer_steps_on_each_axis() {
-        assert_eq!(ChunkPos::new(0, 0, 0).offset(1, -2, 3), ChunkPos::new(1, -2, 3));
     }
 
     #[test]

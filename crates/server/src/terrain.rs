@@ -6,7 +6,6 @@ use shared::{
     chunk::{Chunk, CHUNK_SIZE},
     grid::ChunkPos,
 };
-use shared::{TERRAIN_MAX_CY, TERRAIN_MIN_CY};
 
 pub(crate) const SEA_LEVEL: usize = 64;
 const DIRT_DEPTH: usize = 4;
@@ -14,7 +13,6 @@ const MIN_HEIGHT: usize = 4;
 const MAX_HEIGHT: usize = 700;
 const CAVE_THRESHOLD: f64 = 0.55;
 const CAVE_MIN_DEPTH: usize = 20;
-const CHUNK_LAYERS: usize = (TERRAIN_MAX_CY - TERRAIN_MIN_CY + 1) as usize;
 
 const CONTINENTALNESS_SCALE: f64 = 0.0008;
 const EROSION_SCALE: f64 = 0.002;

@@ -4,6 +4,7 @@ use crossbeam_channel::{Receiver, Sender};
 use shared::chunk::Chunk;
 use shared::grid::ChunkPos;
 use std::collections::HashSet;
+use std::mem::replace;
 use std::thread;
 
 const WORKER_COUNT: usize = 4;
@@ -61,28 +62,21 @@ impl ChunkGenerator {
     pub fn receive(&mut self) -> Vec<GeneratedChunk> {
         let mut results = Vec::new();
         while let Ok(generated_chunk) = self.result_receiver.try_recv() {
-            self.pending.remove(&ChunkPos {
-                x: generated_chunk.chunk_pos.x,
-                y: generated_chunk.chunk_pos.y,
-                z: generated_chunk.chunk_pos.z,
-            });
+            self.pending.remove(&generated_chunk.chunk_pos);
             results.push(generated_chunk);
         }
         results
-    }
-
-    /// Returns true if a chunk is currently queued or being generated.
-    pub fn is_pending(&self, chunk_pos: ChunkPos) -> bool {
-        self.pending.contains(&chunk_pos)
     }
 }
 
 impl Drop for ChunkGenerator {
     fn drop(&mut self) {
         let (dummy_sender, _) = crossbeam_channel::unbounded();
-        let sender = std::mem::replace(&mut self.request_sender, dummy_sender);
+        let (_, dummy_receiver) = crossbeam_channel::unbounded();
+        let sender = replace(&mut self.request_sender, dummy_sender);
+        let receiver = replace(&mut self.result_receiver, dummy_receiver);
         drop(sender);
-
+        drop(receiver);
         for worker in self._workers.drain(..) {
             if let Err(panic) = worker.join() {
                 log::error!("Chunk generator worker panicked: {panic:?}");
