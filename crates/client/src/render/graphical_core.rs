@@ -11,7 +11,6 @@ pub mod gpu;
 pub mod input;
 pub mod instance;
 pub mod memory;
-pub mod occlusion;
 pub mod pipeline;
 pub mod queue_families;
 pub mod render_pass;
@@ -20,6 +19,7 @@ pub mod swapchain;
 pub mod texture_mapping;
 pub mod ui_pipeline;
 pub mod vertex_pull_pipeline;
+pub mod visibility;
 pub mod voxel_pool;
 pub mod vulkan_object;
 

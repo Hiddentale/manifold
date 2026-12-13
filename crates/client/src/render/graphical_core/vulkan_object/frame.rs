@@ -7,8 +7,6 @@ use super::super::{
     MAX_FRAMES_IN_FLIGHT,
 };
 use super::{VulkanApplication, TIMING_QUERY_COUNT};
-use shared::chunk::ChunkLookup;
-use shared::grid::{ChunkPos, FACE_NEIGHBOR_OFFSETS};
 use vulkan_rust::vk;
 use winit::window::Window;
 
