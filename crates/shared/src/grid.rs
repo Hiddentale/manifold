@@ -52,12 +52,12 @@ pub fn world_to_chunk_local(world_coordinates: DVec3) -> (ChunkPos, usize, usize
 }
 
 /// Axis-aligned bounding box of a chunk in world space, as `(min, max)`.
-pub fn chunk_world_aabb(chunk_position: ChunkPos) -> ([f32; 3], [f32; 3]) {
+pub fn compute_chunk_bounds(chunk_pos: ChunkPos) -> ([f32; 3], [f32; 3]) {
     let chunk_size = CHUNK_SIZE as f32;
     let min = [
-        chunk_position.x as f32 * chunk_size,
-        chunk_position.y as f32 * chunk_size,
-        chunk_position.z as f32 * chunk_size,
+        chunk_pos.x as f32 * chunk_size,
+        chunk_pos.y as f32 * chunk_size,
+        chunk_pos.z as f32 * chunk_size,
     ];
     let max = [min[0] + chunk_size, min[1] + chunk_size, min[2] + chunk_size];
     (min, max)
@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn chunk_world_aabb_spans_one_chunk() {
         let chunk_size = CHUNK_SIZE as f32;
-        let (min, max) = chunk_world_aabb(ChunkPos::new(2, 0, -1));
+        let (min, max) = compute_chunk_bounds(ChunkPos::new(2, 0, -1));
         assert_eq!(min, [2.0 * chunk_size, 0.0, -chunk_size]);
         assert_eq!(max, [3.0 * chunk_size, chunk_size, 0.0]);
     }

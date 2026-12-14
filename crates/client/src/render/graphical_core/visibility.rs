@@ -1,9 +1,10 @@
 //! What could ever be visible for the player
 use crate::render::graphical_core::voxel_pool::VoxelPool;
-use crate::session::chunk_changes::ClientChunkChanges;
-use crate::session::world_replica::WorldReplica;
-use shared::chunk::{Chunk, ChunkLookup};
-use shared::grid::{ChunkPos, FACE_NEIGHBOR_OFFSETS};
+use crate::session::{chunk_changes::ClientChunkChanges, world_replica::WorldReplica};
+use shared::{
+    chunk::{Chunk, ChunkLookup},
+    grid::{ChunkPos, FACE_NEIGHBOR_OFFSETS},
+};
 use std::collections::HashSet;
 
 pub(crate) struct VoxelPoolChanges {
@@ -39,7 +40,7 @@ fn compute_pool_changes(
         let chunk_exists = contains_chunk(&chunk_pos);
         match get_if_drawable(world, chunk_pos) {
             Some(chunk) => {
-                if !chunk_exists {
+                if !chunk_exists || chunk_changes.loaded_chunks.contains(&chunk_pos) {
                     changes.upload.push((chunk_pos, chunk.clone()));
                 }
             }
@@ -109,6 +110,15 @@ mod tests {
         chunk
     }
 
+    fn world_with_center_chunk_that_is_not_all_air() -> WorldReplica {
+        let mut world = world_with_opaque_neighbors();
+        let mut chunk = Chunk::new(BlockType::Air);
+        chunk.set_block_at(0, 0, 0, BlockType::Stone);
+        let center_chunk = Arc::new(chunk);
+        world.load_chunk(CENTER_CHUNK_POS, center_chunk);
+        world
+    }
+
     fn world_with_opaque_neighbors() -> WorldReplica {
         let mut world = WorldReplica::new();
         world.load_chunk(CENTER_CHUNK_POS, Arc::new(Chunk::new(BlockType::Air)));
@@ -119,27 +129,59 @@ mod tests {
     }
 
     #[test]
-    fn already_pooled_chunk_is_removed_when_buried() {
-        let mut world = world_with_opaque_neighbors();
-        let mut chunk = Chunk::new(BlockType::Air);
-        chunk.set_block_at(0, 0, 0, BlockType::Stone);
-        let center_chunk = Arc::new(chunk);
-        world.load_chunk(CENTER_CHUNK_POS, center_chunk);
-
+    fn already_pooled_chunk_is_loaded_again() {
+        let world = world_with_opaque_neighbors();
+        let chunk_pos = CENTER_CHUNK_POS + FACE_NEIGHBOR_OFFSETS[0];
         let chunk_changes = ClientChunkChanges {
-            loaded_chunks: vec![CENTER_CHUNK_POS],
+            loaded_chunks: vec![chunk_pos],
             unloaded_chunks: Vec::new(),
         };
-
-        let mut changes = compute_pool_changes(&world, &chunk_changes, |_| true);
-        assert_eq!(changes.remove.take(&CENTER_CHUNK_POS).unwrap(), CENTER_CHUNK_POS)
+        let changes = compute_pool_changes(&world, &chunk_changes, |_| true);
+        assert!(changes.upload.iter().any(|(pos, _)| *pos == chunk_pos))
     }
 
     #[test]
-    fn buried_neighbor_is_uploaded_when_exposed() {}
+    fn already_pooled_chunk_is_removed_when_buried() {
+        let world = world_with_center_chunk_that_is_not_all_air();
+        let incoming_chunk_pos = CENTER_CHUNK_POS + FACE_NEIGHBOR_OFFSETS[0];
+
+        let chunk_changes = ClientChunkChanges {
+            loaded_chunks: vec![incoming_chunk_pos],
+            unloaded_chunks: Vec::new(),
+        };
+
+        let changes = compute_pool_changes(&world, &chunk_changes, |_| true);
+        assert!(changes.remove.contains(&CENTER_CHUNK_POS))
+    }
 
     #[test]
-    fn all_air_chunk_is_not_uploaded() {}
+    fn buried_neighbor_is_uploaded_when_exposed() {
+        let mut world = world_with_center_chunk_that_is_not_all_air();
+        let outgoing_chunk_pos = CENTER_CHUNK_POS + FACE_NEIGHBOR_OFFSETS[0];
+        world.unload_chunks(&[outgoing_chunk_pos]);
+
+        let chunk_changes = ClientChunkChanges {
+            loaded_chunks: Vec::new(),
+            unloaded_chunks: vec![outgoing_chunk_pos],
+        };
+
+        let changes = compute_pool_changes(&world, &chunk_changes, |_| false);
+        assert!(changes.upload.iter().any(|(pos, _)| *pos == CENTER_CHUNK_POS))
+    }
+
+    #[test]
+    fn all_air_chunk_is_not_uploaded() {
+        let mut world = WorldReplica::new();
+        let incoming_chunk_pos = CENTER_CHUNK_POS + FACE_NEIGHBOR_OFFSETS[0];
+        world.load_chunk(incoming_chunk_pos, Arc::new(Chunk::new(BlockType::Air)));
+
+        let chunk_changes = ClientChunkChanges {
+            loaded_chunks: vec![incoming_chunk_pos],
+            unloaded_chunks: Vec::new(),
+        };
+        let changes = compute_pool_changes(&world, &chunk_changes, |_| false);
+        assert!(changes.upload.is_empty())
+    }
 
     #[test]
     fn missing_chunk_is_not_opaque() {
