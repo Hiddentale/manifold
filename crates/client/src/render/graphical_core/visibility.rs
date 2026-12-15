@@ -19,10 +19,23 @@ pub(crate) unsafe fn compute_and_apply_pool_changes(voxel_pool: &mut VoxelPool, 
             voxel_pool.remove_chunk(&chunk_pos);
         }
     }
+    for &chunk_pos in chunk_changes.loaded_chunks.iter() {
+        invalidate_neighbor_boundaries(voxel_pool, chunk_pos, world);
+    }
+    for &chunk_pos in chunk_changes.unloaded_chunks.iter() {
+        invalidate_neighbor_boundaries(voxel_pool, chunk_pos, world);
+    }
     for (chunk_pos, chunk) in changes.upload {
         unsafe {
             voxel_pool.upload_chunk(chunk_pos, &chunk, world);
         }
+    }
+}
+
+/// Updates boundary data for a chunk's neighbors
+unsafe fn invalidate_neighbor_boundaries(voxel_pool: &mut VoxelPool, chunk_pos: ChunkPos, world: &WorldReplica) {
+    for neighbor_pos in FACE_NEIGHBOR_OFFSETS.map(|offset| offset + chunk_pos).into_iter() {
+        voxel_pool.refresh_edge_layers(neighbor_pos, world);
     }
 }
 

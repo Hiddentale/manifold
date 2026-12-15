@@ -96,4 +96,8 @@ impl VulkanApplication {
     pub fn swapchain_extent(&self) -> vk::Extent2D {
         self.data.swapchain_extent
     }
+
+    pub fn get_voxel_pool(&mut self) {
+        self.scene_resources.
+    }
 }

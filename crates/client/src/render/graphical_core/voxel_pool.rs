@@ -1,10 +1,8 @@
 use super::{buffers::allocate_buffer, vulkan_object::VulkanApplicationData};
 use crate::session::world_replica::WorldReplica;
-use shared::chunk::ChunkLookup;
-use shared::grid::FACE_NEIGHBOR_OFFSETS;
 use shared::{
     block::BlockType,
-    chunk::{Chunk, CHUNK_SIZE},
+    chunk::{Chunk, ChunkLookup, CHUNK_SIZE},
     grid::{compute_chunk_bounds, ChunkPos},
 };
 use std::{
@@ -161,6 +159,12 @@ impl VoxelPool {
         })
     }
 
+    pub(super) unsafe fn refresh_edge_layers(&mut self, chunk_pos: ChunkPos, world: &WorldReplica) {
+        if let Some(&pool_index) = self.chunk_pool_indices.get(&chunk_pos) {
+            self.store_neighbors_edge_layers(pool_index, chunk_pos, world);
+        }
+    }
+
     /// Stores data that answers: What is inside a chunk?
     unsafe fn write_voxel_data(&mut self, pool_index: u32, chunk_pos: ChunkPos, chunk: &Chunk, world: &WorldReplica) {
         // Needs unit tests if possible
@@ -189,7 +193,7 @@ impl VoxelPool {
     }
 
     /// Uploads a chunk's voxel data and boundary slices to GPU.
-    pub(crate) unsafe fn upload_chunk(&mut self, chunk_pos: ChunkPos, chunk: &Chunk, world: &WorldReplica) {
+    pub(super) unsafe fn upload_chunk(&mut self, chunk_pos: ChunkPos, chunk: &Chunk, world: &WorldReplica) {
         // Needs unit tests if possible
         let pool_index = match self.chunk_pool_indices.get(&chunk_pos) {
             Some(&index) => index,
@@ -204,7 +208,7 @@ impl VoxelPool {
     }
 
     /// Removes a chunk from the pool, returning its slot for reuse.
-    pub unsafe fn remove_chunk(&mut self, chunk_pos: &ChunkPos) {
+    pub(super) unsafe fn remove_chunk(&mut self, chunk_pos: &ChunkPos) {
         let pool_index = match self.chunk_pool_indices.remove(chunk_pos) {
             Some(s) => s,
             None => return,
@@ -230,15 +234,6 @@ impl VoxelPool {
 
             // Reset visibility for the swapped index
             write(self.visibility_ptr.add(info_index as usize), 0);
-        }
-    }
-
-    /// Updates boundary data for a chunk's neighbors (call when a chunk is loaded/unloaded).
-    pub unsafe fn invalidate_neighbor_boundaries(&mut self, chunk_pos: ChunkPos, world: &WorldReplica) {
-        for &neighbor_pos in FACE_NEIGHBOR_OFFSETS.map(|offset| offset + chunk_pos).iter() {
-            if let Some(&index) = self.chunk_pool_indices.get(&neighbor_pos) {
-                self.store_neighbors_edge_layers(index, neighbor_pos, world);
-            }
         }
     }
 
@@ -297,7 +292,7 @@ impl VoxelPool {
         pool_index
     }
 
-    unsafe fn store_neighbors_edge_layers(&self, pool_index: u32, chunk_pos: ChunkPos, world: &WorldReplica) {
+    unsafe fn store_neighbors_edge_layers(&mut self, pool_index: u32, chunk_pos: ChunkPos, world: &WorldReplica) {
         let base = pool_index as usize * TOTAL_BYTES_CHUNK_SIDES;
         // Write unit test for this and then see if can simplify code with a loop
 
