@@ -21,7 +21,7 @@ const JUMP_KEY: KeyCode = KeyCode::Space;
 pub fn handle_window_event(event: WindowEvent, event_info: &mut ClientApplication, current_window: &EventLoopWindowTarget<()>) {
     match event {
         WindowEvent::CloseRequested => {
-            exit_program(&mut event_info.destroy_application, current_window, &mut event_info.application);
+            exit_program(&mut event_info.destroy_application, current_window, &mut event_info.vulkan_application);
             return;
         }
         WindowEvent::Resized(size) => resize_or_minimize_screen(size, event_info),
@@ -41,7 +41,7 @@ pub fn handle_window_event(event: WindowEvent, event_info: &mut ClientApplicatio
             let result = handle_redraw_request(event_info);
             if let Err(e) = result {
                 eprintln!("Render error: {e}");
-                exit_program(&mut event_info.destroy_application, current_window, &mut event_info.application);
+                exit_program(&mut event_info.destroy_application, current_window, &mut event_info.vulkan_application);
             }
         }
         _ => {}
@@ -62,7 +62,7 @@ fn handle_keyboard_input(key_event: KeyEvent, event_info: &mut ClientApplication
             GameState::Playing(session) => match key_event.state {
                 ElementState::Pressed => {
                     if key_code == KeyCode::Escape {
-                        unsafe { event_info.application.destroy_gpu_resources() };
+                        unsafe { event_info.vulkan_application.destroy_gpu_resources() };
                         event_info.game_state = GameState::Menu(MenuState::TitleScreen);
                         release_cursor(&event_info.user_window);
                         return;
@@ -80,11 +80,10 @@ fn handle_keyboard_input(key_event: KeyEvent, event_info: &mut ClientApplication
             GameState::Menu(menu_state) => match key_event.state {
                 ElementState::Pressed => {
                     if key_code == KeyCode::Escape && matches!(menu_state, MenuState::TitleScreen) {
-                        exit_program(&mut event_info.destroy_application, current_window, &mut event_info.application);
+                        exit_program(&mut event_info.destroy_application, current_window, &mut event_info.vulkan_application);
                         return;
                     }
-                    if key_code == KeyCode::Escape && (matches!(menu_state, MenuState::Singleplayer) || matches!(menu_state, MenuState::Multiplayer))
-                    {
+                    if key_code == KeyCode::Escape && (matches!(menu_state, MenuState::Singleplayer)) {
                         *menu_state = MenuState::TitleScreen;
                     }
                 }
@@ -94,7 +93,7 @@ fn handle_keyboard_input(key_event: KeyEvent, event_info: &mut ClientApplication
     }
 }
 
-fn grab_cursor(window: &winit::window::Window) {
+pub(crate) fn grab_cursor(window: &winit::window::Window) {
     if window.set_cursor_grab(CursorGrabMode::Confined).is_err() {
         let _ = window.set_cursor_grab(CursorGrabMode::Locked);
     }
@@ -117,7 +116,7 @@ fn resize_or_minimize_screen(size: PhysicalSize<u32>, event_info: &mut ClientApp
         event_info.minimized = true;
     } else {
         event_info.minimized = false;
-        event_info.application.resized = true;
+        event_info.vulkan_application.resized = true;
     }
 }
 
@@ -139,33 +138,33 @@ fn handle_mouse_input(button: MouseButton, event_info: &mut ClientApplication) {
 }
 
 fn handle_redraw_request(event_info: &mut ClientApplication) -> anyhow::Result<()> {
-    let eyes = EyeMatrices::from_camera(&event_info.camera, event_info.application.swapchain_extent());
+    let eyes = EyeMatrices::from_camera(&event_info.camera, event_info.vulkan_application.swapchain_extent());
     let result = match &mut event_info.game_state {
         Playing(session) => draw_ui(
             session,
             &event_info.camera,
             &event_info.fps_counter,
-            &mut event_info.application,
+            &mut event_info.vulkan_application,
             &event_info.user_window,
             eyes,
         ),
         Menu(menu_state) => {
-            let extent = event_info.application.swapchain_extent();
+            let extent = event_info.vulkan_application.swapchain_extent();
             let screen_width = extent.width as f32;
             let screen_height = extent.height as f32;
             let clicked = event_info.menu_click;
             event_info.menu_click = false;
 
-            event_info.application.ui.begin_frame();
+            event_info.vulkan_application.ui.begin_frame();
             draw_menu(
-                &mut event_info.application.ui,
+                &mut event_info.vulkan_application.ui,
                 menu_state,
                 screen_width,
                 screen_height,
                 event_info.cursor_position,
                 clicked,
             );
-            unsafe { event_info.application.render_menu_frame(&event_info.user_window, &eyes) }
+            unsafe { event_info.vulkan_application.render_menu_frame(&event_info.user_window, &eyes) }
         }
     };
     result

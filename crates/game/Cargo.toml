@@ -12,5 +12,7 @@ shared = { path = "../shared" }
 client = { path = "../client" }
 server = { path = "../server" }
 anyhow = {workspace = true}
+glam = {workspace = true}
+log = {workspace = true}
 winit = {workspace = true}
 pretty_env_logger = "0.5.0"

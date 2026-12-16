@@ -1,18 +1,18 @@
+use crate::local_world::LocalWorld;
 use anyhow::Result;
 use client::app::event_handling::{update_game_frame, ClientApplication};
 use client::app::window::{handle_device_event, handle_window_event, release_cursor};
-use server::simulation::start_server;
 use winit::{event::Event, event_loop::EventLoop};
+mod local_world;
 
 const APPLICATION_NAME: &str = "Manifold";
 
 fn main() -> Result<()> {
     initialize_error_handler();
     let event_handler = EventLoop::new()?;
-    let mut client_application = ClientApplication::new(&event_handler, APPLICATION_NAME)?;
+    let client_world = LocalWorld::new();
+    let mut client_application = ClientApplication::new(&event_handler, APPLICATION_NAME, Box::new(client_world))?;
     release_cursor(&client_application.user_window);
-    let server_connection = start_server(12345)?;
-
     event_handler
         .run(move |event, current_window| match event {
             Event::WindowEvent { event, .. } => {
@@ -25,12 +25,11 @@ fn main() -> Result<()> {
                 update_game_frame(&mut client_application);
             }
             Event::LoopExiting => {
-                //server_connection.intent_sender.send(ClientIntent::Shutdown).unwrap();
+                client_application.client_world.exit_world();
             }
             _ => (),
         })
         .expect("Main function crashed!");
-    server_connection.join_handle.join().unwrap();
     Ok(())
 }
 

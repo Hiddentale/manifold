@@ -654,6 +654,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "glam",
+ "log",
  "pretty_env_logger",
  "server",
  "shared",

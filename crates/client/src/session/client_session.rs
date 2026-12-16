@@ -6,8 +6,8 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 const MAX_EVENTS_PER_FRAME: u32 = 10000;
 
 pub struct NetworkingHandle {
-    outgoing: Sender<ClientIntent>,
-    incoming: Receiver<ServerEvent>,
+    pub outgoing: Sender<ClientIntent>,
+    pub incoming: Receiver<ServerEvent>,
 }
 
 #[derive(Debug)]

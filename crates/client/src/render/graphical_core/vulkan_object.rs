@@ -101,7 +101,7 @@ impl VulkanApplication {
         &mut self
             .scene_resources
             .as_mut()
-            .expect("It should be impossible for the voxel pool not to be there")
+            .expect("It should be impossible for the voxel pool to not exist")
             .voxel_pool
     }
 }

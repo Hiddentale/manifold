@@ -19,21 +19,16 @@ const MIP_LEVELS: u32 = {
     levels
 };
 
-const TEXTURE_FILES: &[Option<&str>] = &[
-    None,               // 0: Air
-    Some("grass.png"),  // 1: Grass
-    Some("dirt.png"),   // 2: Dirt
-    Some("stone.png"),  // 3: Stone
-    Some("water.png"),  // 4: Water
-    Some("sand.png"),   // 5: Sand
-    Some("snow.png"),   // 6: Snow
-    Some("gravel.png"), // 7: Gravel
+const TEXTURES: &[Option<&[u8]>] = &[
+    None,                                                       // 0: Air
+    Some(include_bytes!("../../../../../textures/grass.png")),  // 1: Grass
+    Some(include_bytes!("../../../../../textures/dirt.png")),   // 2: Dirt
+    Some(include_bytes!("../../../../../textures/stone.png")),  // 3: Stone
+    Some(include_bytes!("../../../../../textures/water.png")),  // 4: Water
+    Some(include_bytes!("../../../../../textures/sand.png")),   // 5: Sand
+    Some(include_bytes!("../../../../../textures/snow.png")),   // 6: Snow
+    Some(include_bytes!("../../../../../textures/gravel.png")), // 7: Gravel
 ];
-
-fn get_texture_path(texture_name: &str) -> String {
-    let project_root = env!("CARGO_MANIFEST_DIR");
-    format!("{}/textures/{}", project_root, texture_name)
-}
 
 /// Loads all block textures into a 2D array image (one layer per material).
 pub fn create_texture_image(
@@ -41,14 +36,13 @@ pub fn create_texture_image(
     instance: &Instance,
     data: &mut VulkanApplicationData,
 ) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
-    let layer_count = TEXTURE_FILES.len() as u32;
+    let layer_count = TEXTURES.len() as u32;
     let layer_bytes = (ATLAS_WIDTH * ATLAS_HEIGHT * BYTES_PER_PIXEL) as usize;
     let mut all_bytes = vec![255u8; layer_bytes * layer_count as usize]; // white default
 
-    for (i, entry) in TEXTURE_FILES.iter().enumerate() {
-        if let Some(filename) = entry {
-            let path = get_texture_path(filename);
-            let (pixels, w, h) = load_texture_from_disk(&path)?;
+    for (i, entry) in TEXTURES.iter().enumerate() {
+        if let Some(png_bytes) = entry {
+            let (pixels, w, h) = decode_texture(png_bytes)?;
             let dst = &mut all_bytes[i * layer_bytes..(i + 1) * layer_bytes];
             blit_to_atlas(dst, &pixels, w, h);
         }
@@ -110,8 +104,8 @@ fn blit_to_atlas(dst: &mut [u8], src: &[u8], src_w: u32, src_h: u32) {
     }
 }
 
-fn load_texture_from_disk(path: &str) -> anyhow::Result<(Vec<u8>, u32, u32)> {
-    let texture = image::ImageReader::open(path)?.decode()?;
+fn decode_texture(png_bytes: &[u8]) -> anyhow::Result<(Vec<u8>, u32, u32)> {
+    let texture = image::load_from_memory(png_bytes)?;
     let width = texture.width();
     let height = texture.height();
     let bytes = texture.to_rgba8().into_raw();
