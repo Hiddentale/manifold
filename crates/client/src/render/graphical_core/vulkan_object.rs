@@ -97,7 +97,11 @@ impl VulkanApplication {
         self.data.swapchain_extent
     }
 
-    pub fn get_voxel_pool(&mut self) {
-        self.scene_resources.
+    pub fn get_voxel_pool(&mut self) -> &mut VoxelPool {
+        &mut self
+            .scene_resources
+            .as_mut()
+            .expect("It should be impossible for the voxel pool not to be there")
+            .voxel_pool
     }
 }

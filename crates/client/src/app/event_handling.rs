@@ -4,7 +4,6 @@ use crate::{
     render::graphical_core::{camera::Camera, input::InputState, visibility::compute_and_apply_pool_changes, vulkan_object::VulkanApplication},
     session::hud::FpsCounter,
 };
-use shared::chunk;
 use std::time::Instant;
 use winit::{
     event_loop::EventLoopWindowTarget,
@@ -64,13 +63,21 @@ pub fn update_game_frame(event_info: &mut ClientApplication) {
     match &mut event_info.game_state {
         GameState::Menu(menu_state) => {}
         GameState::Playing(session) => {
-            let chunk_changes = session.process_events();
-            compute_and_apply_pool_changes(chunk_changes)
-        } //         //
-          //         //
-          //         //
-          //         //
-          //         event_info.input.apply_camera_rotation(&mut event_info.player);
+            match session.process_events() {
+                Ok(chunk_changes) => {
+                    let mut voxel_pool = event_info.application.get_voxel_pool();
+                    unsafe {
+                        compute_and_apply_pool_changes(voxel_pool, &session.world_replica, &chunk_changes);
+                    }
+                }
+                Err(connection_lost) => {
+                    event_info.game_state = GameState::Menu(MenuState::TitleScreen);
+                    // clean up resources first here
+                    // also request a redraw
+                    return;
+                }
+            }
+        } //         event_info.input.apply_camera_rotation(&mut event_info.player);
           //         event_info.physics_accumulator = (event_info.physics_accumulator + delta_time).min(MAX_PHYSICS_CATCHUP);
 
           //         let Some(world) = &event_info.world else { return };
@@ -83,21 +90,6 @@ pub fn update_game_frame(event_info: &mut ClientApplication) {
           //         event_info.input.take_left_click();
           //         event_info.input.take_right_click();
           //     }
-          //     GameState::PreGenerating { .. } => {}
-          //     GameState::EnteringWorld { .. } => {
-          //         if let GameState::EnteringWorld { world_dir, seed } = std::mem::replace(&mut event_info.game_state, GameState::Playing) {
-          //             if let Err(e) = unsafe { event_info.application.enter_world(&world_dir, seed) } {
-          //                 eprintln!("Failed to enter world: {e}");
-          //                 event_info.game_state = GameState::TitleScreen;
-          //             } else {
-          //                 grab_cursor(&event_info.user_window);
-          //                 event_info.camera = Camera::default();
-          //                 event_info.player = LocalPlayer::new();
-          //             }
-          //         }
-          //     }
-          //     _ => {}
-          // }
     }
     event_info.user_window.request_redraw();
 }

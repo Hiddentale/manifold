@@ -34,7 +34,7 @@ pub(crate) unsafe fn compute_and_apply_pool_changes(voxel_pool: &mut VoxelPool, 
 
 /// Updates boundary data for a chunk's neighbors
 unsafe fn invalidate_neighbor_boundaries(voxel_pool: &mut VoxelPool, chunk_pos: ChunkPos, world: &WorldReplica) {
-    for neighbor_pos in FACE_NEIGHBOR_OFFSETS.map(|offset| offset + chunk_pos).into_iter() {
+    for neighbor_pos in FACE_NEIGHBOR_OFFSETS.map(|offset| offset + chunk_pos) {
         voxel_pool.refresh_edge_layers(neighbor_pos, world);
     }
 }
