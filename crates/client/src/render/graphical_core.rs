@@ -8,7 +8,6 @@ pub mod descriptors;
 pub mod face_gen_pipeline;
 pub mod frustum;
 pub mod gpu;
-pub mod input;
 pub mod instance;
 pub mod memory;
 pub mod pipeline;

@@ -70,18 +70,18 @@ impl InputState {
 
     /// Per-physics-tick movement step. Reads pressed keys and
     /// applies one fixed-dt move + physics integration.
-    pub fn tick_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, dt: f32, local_p: f32) {
+    pub fn tick_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, tick_length: f32, minkowski_exponent: f32) {
         if player.body.fly_mode {
-            self.apply_fly_movement(player, dt, local_p);
+            self.apply_fly_movement(player, tick_length, minkowski_exponent);
         } else {
-            self.apply_walk_movement(player, world, dt, local_p);
+            self.apply_walk_movement(player, world, tick_length, minkowski_exponent);
         }
-        player.body.apply_physics(dt, world);
+        player.body.apply_physics(tick_length, world);
     }
 
-    fn apply_fly_movement(&self, player: &mut LocalPlayer, delta_time: f32, local_p: f32) {
+    fn apply_fly_movement(&self, player: &mut LocalPlayer, tick_length: f32, minkowski_exponent: f32) {
         let multiplier = if self.is_pressed(KeyCode::ShiftLeft) { SPRINT_MULTIPLIER } else { 1.0 };
-        let speed = MOVE_SPEED * multiplier * delta_time;
+        let speed = MOVE_SPEED * multiplier * tick_length;
         let front = player.body.forward;
         let right = player.right_vector();
         let up = right.cross(front).normalize_or(player.up());
@@ -107,14 +107,14 @@ impl InputState {
         }
 
         if move_dir != glam::Vec3::ZERO {
-            let scale = metric::metric_speed_scale(move_dir, local_p);
+            let scale = metric::metric_speed_scale(move_dir, minkowski_exponent);
             player.body.fly_move(move_dir.normalize() * speed * scale);
         }
     }
 
     /// Walk movement: WASD moves in the local tangent plane (ignoring pitch).
-    fn apply_walk_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, delta_time: f32, local_p: f32) {
-        let speed = MOVE_SPEED * delta_time;
+    fn apply_walk_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, tick_length: f32, minkowski_exponent: f32) {
+        let speed = MOVE_SPEED * tick_length;
         let up = player.up();
         let front = player.body.forward;
         let forward = (front - up * front.dot(up)).normalize_or(player.right_vector());
@@ -135,7 +135,7 @@ impl InputState {
         }
 
         if move_dir != glam::Vec3::ZERO {
-            let scale = metric::metric_speed_scale(move_dir, local_p);
+            let scale = metric::metric_speed_scale(move_dir, minkowski_exponent);
             player.body.walk(move_dir.normalize() * speed * scale, world);
         }
     }
