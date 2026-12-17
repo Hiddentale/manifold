@@ -56,15 +56,13 @@ pub fn handle_device_event(event: DeviceEvent, event_info: &mut ClientApplicatio
     }
 }
 
-fn handle_keyboard_input(key_event: KeyEvent, event_info: &mut ClientApplication, current_window: &EventLoopWindowTarget<()>) {
+fn handle_keyboard_input(key_event: KeyEvent, application: &mut ClientApplication, current_window: &EventLoopWindowTarget<()>) {
     if let PhysicalKey::Code(key_code) = key_event.physical_key {
-        match &mut event_info.game_state {
+        match &mut application.game_state {
             GameState::Playing(session) => match key_event.state {
                 ElementState::Pressed => {
                     if key_code == KeyCode::Escape {
-                        unsafe { event_info.vulkan_application.destroy_gpu_resources() };
-                        event_info.game_state = GameState::Menu(MenuState::TitleScreen);
-                        release_cursor(&event_info.user_window);
+                        application.client_world.exit_world();
                         return;
                     }
                     if key_code == FLY_MODE_KEY && !key_event.repeat {
@@ -73,21 +71,21 @@ fn handle_keyboard_input(key_event: KeyEvent, event_info: &mut ClientApplication
                     if key_code == JUMP_KEY {
                         session.local_player.body.jump();
                     }
-                    event_info.input.key_pressed(key_code);
+                    application.input.key_pressed(key_code);
                 }
-                ElementState::Released => event_info.input.key_released(key_code),
+                ElementState::Released => application.input.key_released(key_code),
             },
             GameState::Menu(menu_state) => match key_event.state {
                 ElementState::Pressed => {
                     if key_code == KeyCode::Escape && matches!(menu_state, MenuState::TitleScreen) {
-                        exit_program(&mut event_info.destroy_application, current_window, &mut event_info.vulkan_application);
+                        exit_program(&mut application.destroy_application, current_window, &mut application.vulkan_application);
                         return;
                     }
                     if key_code == KeyCode::Escape && (matches!(menu_state, MenuState::Singleplayer)) {
                         *menu_state = MenuState::TitleScreen;
                     }
                 }
-                ElementState::Released => event_info.input.key_released(key_code),
+                ElementState::Released => application.input.key_released(key_code),
             },
         }
     }
