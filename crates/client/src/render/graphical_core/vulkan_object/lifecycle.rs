@@ -142,8 +142,6 @@ impl VulkanApplication {
             .query_type(vk::QueryType::TIMESTAMP)
             .query_count(TIMING_QUERY_COUNT);
         let timing_query_pool = device.create_query_pool(&query_pool_info, None)?;
-        let properties = instance.get_physical_device_properties(data.physical_device);
-        let timing_period_ns = properties.limits.timestamp_period as f64;
 
         Ok(Self {
             _vulkan_entry_point: entry,
@@ -157,7 +155,6 @@ impl VulkanApplication {
             scene_resources: None,
             ui,
             timing_query_pool,
-            timing_period_ns,
         })
     }
 

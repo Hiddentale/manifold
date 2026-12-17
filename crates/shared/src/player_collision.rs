@@ -22,6 +22,7 @@ pub struct Body {
 }
 
 impl Body {
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Body {
         Body {
             x: 0.0,

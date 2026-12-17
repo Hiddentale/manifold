@@ -15,6 +15,7 @@ pub struct InputState {
 }
 
 impl InputState {
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             pressed_keys: HashSet::new(),

@@ -55,8 +55,6 @@ pub struct VulkanApplicationData {
     pub block_storage_memory: vk::DeviceMemory,
 }
 
-/// World generates and streams terrain out to this distance around the player.
-
 /// Number of timestamp queries written per frame in `record_vertex_pull_command_buffer`.
 /// Slot meanings (set by the recording code):
 /// 0 = start, 1 = after sky, 2 = after phase1 mesh, 3 = after depth pyramid,
@@ -85,7 +83,6 @@ pub struct VulkanApplication {
     /// Single-slot timestamp query pool for per-stage GPU timing.
     /// Size = `TIMING_QUERY_COUNT`. Read back synchronously each frame.
     timing_query_pool: vk::QueryPool,
-    timing_period_ns: f64,
 }
 
 impl VulkanApplication {

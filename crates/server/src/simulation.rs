@@ -85,23 +85,28 @@ fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation
 fn send_server_chunk_events(simulation: &mut Simulation) {
     for player_info in simulation.players.iter_mut() {
         let unloaded_chunks: Vec<ChunkPos> = player_info.streamed_chunks.difference(&player_info.render_area).copied().collect();
-        if !unloaded_chunks.is_empty() {
-            if let Ok(_) = player_info.connection.event_sender.send(ServerEvent::ChunksUnloaded {
-                positions: unloaded_chunks.clone(),
-            }) {
-                for chunk_pos in unloaded_chunks {
-                    player_info.streamed_chunks.remove(&chunk_pos);
-                }
-            };
-        }
+        if !unloaded_chunks.is_empty()
+            && player_info
+                .connection
+                .event_sender
+                .send(ServerEvent::ChunksUnloaded {
+                    positions: unloaded_chunks.clone(),
+                })
+                .is_ok()
+        {
+            for chunk_pos in unloaded_chunks {
+                player_info.streamed_chunks.remove(&chunk_pos);
+            }
+        };
         let loaded_chunks = player_info.render_area.difference(&player_info.streamed_chunks);
         let mut chunks_sent_this_tick: Vec<ChunkPos> = Vec::new();
         for chunk_pos in loaded_chunks {
             if let Some(chunk) = simulation.current_world.get_chunk_at(chunk_pos) {
-                if let Ok(_) = player_info
+                if player_info
                     .connection
                     .event_sender
                     .send(ServerEvent::ChunkLoaded { position: *chunk_pos, chunk })
+                    .is_ok()
                 {
                     chunks_sent_this_tick.push(*chunk_pos);
                 }
@@ -147,23 +152,20 @@ fn process_joins(join_receiver: &Receiver<JoinRequest>, player_infos: &mut Vec<P
                         intent_sender,
                         event_receiver,
                     };
-                    match request.temporary_sender.send(JoinReply::Accepted { server_connection }) {
-                        Ok(_) => {
-                            let client_connection = ClientConnection {
-                                intent_receiver,
-                                event_sender,
-                            };
-                            player_infos.push(PlayerInfo {
-                                // No persistence yet
-                                connection: client_connection,
-                                body: Body::new(),
-                                streamed_chunks: HashSet::new(),
-                                render_area: HashSet::new(),
-                            });
-                            // What happens to returning player? I take that player needs an id that we can
-                            // look in storage and see where player is?
-                        }
-                        Err(_) => (),
+                    if request.temporary_sender.send(JoinReply::Accepted { server_connection }).is_ok() {
+                        let client_connection = ClientConnection {
+                            intent_receiver,
+                            event_sender,
+                        };
+                        player_infos.push(PlayerInfo {
+                            // No persistence yet
+                            connection: client_connection,
+                            body: Body::new(),
+                            streamed_chunks: HashSet::new(),
+                            render_area: HashSet::new(),
+                        });
+                        // What happens to returning player? I take that player needs an id that we can
+                        // look in storage and see where player is?
                     };
                 } else {
                     let _ = request.temporary_sender.send(JoinReply::Denied); // Can only error if connection is lost anyway
@@ -187,12 +189,12 @@ fn process_intents(player_info: &mut PlayerInfo) -> TickOutcome {
                 player_info.body.y = position.y;
                 player_info.body.z = position.z;
             }
-            Ok(ClientIntent::BreakBlock { position }) => {
+            Ok(ClientIntent::BreakBlock { position: _ }) => {
                 // if break block is illegal {
                 // Send ServerEvent with denied
                 //}
             }
-            Ok(ClientIntent::PlaceBlock { position }) => {
+            Ok(ClientIntent::PlaceBlock { position: _ }) => {
                 // if place block is illegal {
                 // Send ServerEvent with denied
                 //}

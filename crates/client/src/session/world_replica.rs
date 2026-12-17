@@ -24,8 +24,14 @@ impl WorldReplica {
     }
 }
 
+impl Default for WorldReplica {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ChunkLookup for WorldReplica {
     fn get_chunk_at(&self, position: &ChunkPos) -> Option<&Chunk> {
-        self.chunks.get(&position).map(Arc::as_ref)
+        self.chunks.get(position).map(Arc::as_ref)
     }
 }

@@ -13,6 +13,7 @@ pub struct FpsCounter {
 }
 
 impl FpsCounter {
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             frames: 0,
@@ -51,5 +52,5 @@ pub fn draw_ui(
         session.local_player.body.x, session.local_player.body.y, session.local_player.body.z
     );
     application.ui.draw_text(&pos_text, 4.0, 22.0, 14.0, [1.0, 1.0, 1.0, 0.8]);
-    unsafe { application.render_frame(&user_window, &camera, &eyes) }
+    unsafe { application.render_frame(user_window, camera, &eyes) }
 }

@@ -22,7 +22,6 @@ pub fn handle_window_event(event: WindowEvent, event_info: &mut ClientApplicatio
     match event {
         WindowEvent::CloseRequested => {
             exit_program(&mut event_info.destroy_application, current_window, &mut event_info.vulkan_application);
-            return;
         }
         WindowEvent::Resized(size) => resize_or_minimize_screen(size, event_info),
         WindowEvent::CursorMoved { position, .. } => adjust_cursor_position(position, event_info),
@@ -137,7 +136,7 @@ fn handle_mouse_input(button: MouseButton, event_info: &mut ClientApplication) {
 
 fn handle_redraw_request(event_info: &mut ClientApplication) -> anyhow::Result<()> {
     let eyes = EyeMatrices::from_camera(&event_info.camera, event_info.vulkan_application.swapchain_extent());
-    let result = match &mut event_info.game_state {
+    match &mut event_info.game_state {
         Playing(session) => draw_ui(
             session,
             &event_info.camera,
@@ -164,6 +163,5 @@ fn handle_redraw_request(event_info: &mut ClientApplication) -> anyhow::Result<(
             );
             unsafe { event_info.vulkan_application.render_menu_frame(&event_info.user_window, &eyes) }
         }
-    };
-    result
+    }
 }

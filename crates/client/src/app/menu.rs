@@ -40,6 +40,6 @@ pub fn draw_menu(ui: &mut UiPipeline, state: &mut MenuState, screen_width: f32, 
                 std::process::exit(0);
             }
         }
-        MenuState::Singleplayer {} => {}
+        MenuState::Singleplayer => {}
     }
 }

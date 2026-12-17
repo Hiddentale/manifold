@@ -105,6 +105,6 @@ fn update_physics(session: &mut Session, input: &InputState, delta_time: f32) {
     session.physics_accumulator = (session.physics_accumulator + delta_time).min(MAX_CATCHUP);
     while session.physics_accumulator >= TICK_LENGTH {
         input.tick_movement(&mut session.local_player, &session.world_replica, TICK_LENGTH, MINKOWKSI_EXPONENT);
-        session.physics_accumulator = session.physics_accumulator - TICK_LENGTH
+        session.physics_accumulator -= TICK_LENGTH
     }
 }

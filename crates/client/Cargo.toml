@@ -22,3 +22,6 @@ memoffset = "0.9"
 
 [build-dependencies]
 anyhow = "1.0"
+
+[lints]
+workspace = true

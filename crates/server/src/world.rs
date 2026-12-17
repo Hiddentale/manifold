@@ -14,12 +14,12 @@ use std::sync::Arc;
 pub struct World {
     chunks: HashMap<ChunkPos, Arc<Chunk>>,
     generator: ChunkGenerator,
-    metric: MetricField,
+    _metric: MetricField,
 }
 
 impl ChunkLookup for World {
     fn get_chunk_at(&self, position: &ChunkPos) -> Option<&Chunk> {
-        self.chunks.get(&position).map(Arc::as_ref)
+        self.chunks.get(position).map(Arc::as_ref)
     }
 }
 
@@ -28,19 +28,19 @@ impl World {
         Self {
             chunks: HashMap::new(),
             generator: ChunkGenerator::new(seed),
-            metric: MetricField::new(),
+            _metric: MetricField::new(),
         }
     }
 
     pub fn update(&mut self, render_area: &HashSet<ChunkPos>) {
         // Old chunk requests are not cancelled when a player moves away
         self.evict_chunks_outside_render_area(render_area);
-        self.request_pending_chunks(&render_area);
-        self.store_finished_chunks(&render_area);
+        self.request_pending_chunks(render_area);
+        self.store_finished_chunks(render_area);
     }
 
     pub fn get_chunk_at(&self, chunk_pos: &ChunkPos) -> Option<Arc<Chunk>> {
-        self.chunks.get(&chunk_pos).cloned()
+        self.chunks.get(chunk_pos).cloned()
     }
 
     fn evict_chunks_outside_render_area(&mut self, render_area: &HashSet<ChunkPos>) {
@@ -120,7 +120,6 @@ fn convert_world_coordinates_to_chunk_coordinates(world_x: i32, world_y: i32, wo
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn fully_loaded_column_is_not_rerequested() {}

@@ -10,6 +10,7 @@ pub struct LocalPlayer {
 }
 
 impl LocalPlayer {
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let mut player = Self {
             body: Body {

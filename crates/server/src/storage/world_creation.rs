@@ -5,7 +5,6 @@ use std::{
 };
 
 const WORLDS_DIR: &str = "worlds";
-const META_FILE: &str = "world.toml";
 
 /// Create a new world directory with metadata. Returns the world directory path.
 pub fn create_world(name: &str, seed: u32) -> anyhow::Result<PathBuf> {
