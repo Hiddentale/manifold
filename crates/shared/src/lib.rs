@@ -2,6 +2,7 @@ pub mod block;
 pub mod chunk;
 pub mod grid;
 pub mod metric;
+pub mod movement;
 pub mod player_collision;
 pub mod protocol;
 pub mod utils;
