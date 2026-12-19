@@ -1,5 +1,6 @@
 use crate::session::{player::LocalPlayer, world_replica::WorldReplica};
 use shared::metric;
+use shared::movement::MovementInput;
 use std::collections::HashSet;
 use winit::{event::MouseButton, keyboard::KeyCode};
 
@@ -59,6 +60,10 @@ impl InputState {
 
     pub fn is_pressed(&self, key: KeyCode) -> bool {
         self.pressed_keys.contains(&key)
+    }
+
+    pub fn take_movement_input(&mut self, yaw: f32) -> MovementInput {
+        MovementInput { yaw, ..Default::default() }
     }
 
     /// Mouse look, call every render frame for smoothness.
@@ -139,5 +144,20 @@ impl InputState {
             let scale = metric::metric_speed_scale(move_dir, minkowski_exponent);
             player.body.walk(move_dir.normalize() * speed * scale, world);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const JUMP_KEY: KeyCode = KeyCode::Space;
+
+    #[test]
+    fn jump_pressed_and_released_between_ticks_is_not_lost() {
+        let mut input = InputState::new();
+        input.key_pressed(JUMP_KEY);
+        input.key_released(JUMP_KEY);
+        assert!(input.take_movement_input(0.0).jump);
     }
 }
