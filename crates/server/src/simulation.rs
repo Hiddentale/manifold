@@ -4,15 +4,14 @@ use glam::DVec3;
 use shared::grid::ChunkPos;
 use shared::player_collision::Body;
 use shared::protocol::{ClientIntent, JoinReply, JoinRequest, ServerConnection, ServerEvent};
+use shared::TICK_RATE;
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
-const TICK_RATE: u64 = 64;
 const MAX_PLAYERS: usize = 64;
 const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
-const TICK_DURATION: Duration = Duration::from_nanos(NANOSECONDS_PER_SECOND / TICK_RATE);
 const MAX_JOINS_PER_TICK: u32 = 100;
 const MAX_INTENTS_PER_TICK: u32 = 100;
 
@@ -61,7 +60,7 @@ pub fn start_server(seed: u32) -> anyhow::Result<ServerHandle> {
 }
 
 fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation) {
-    let mut next_tick = Instant::now() + TICK_DURATION;
+    let start = Instant::now();
     'server: loop {
         if matches!(process_joins(&join_receiver, &mut simulation.players), TickOutcome::Disconnected) {
             break;
@@ -78,7 +77,7 @@ fn loop_server(join_receiver: Receiver<JoinRequest>, simulation: &mut Simulation
         let render_area = recalculate_total_render_area(simulation);
         simulation.current_world.update(&render_area);
         send_server_chunk_events(simulation);
-        sleep_loop(&mut next_tick, simulation);
+        sleep_loop(start, simulation);
     }
 }
 
@@ -133,12 +132,19 @@ fn disconnect_players(disconnected: Vec<usize>, simulation: &mut Simulation) {
     }
 }
 
-fn sleep_loop(next_tick: &mut Instant, simulation: &mut Simulation) {
+fn sleep_loop(start: Instant, simulation: &mut Simulation) {
     // What if the server stalls?
+    let next_tick = start + compute_tick_offset(simulation.tick_count + 1);
     let time_left = next_tick.saturating_duration_since(Instant::now());
     std::thread::sleep(time_left);
-    *next_tick += TICK_DURATION;
     simulation.tick_count += 1;
+}
+
+fn compute_tick_offset(tick: u64) -> Duration {
+    let whole_seconds = tick / TICK_RATE;
+    let remaining_ticks = tick % TICK_RATE;
+    let nanoseconds = remaining_ticks * NANOSECONDS_PER_SECOND / TICK_RATE;
+    Duration::new(whole_seconds, nanoseconds as u32)
 }
 
 fn process_joins(join_receiver: &Receiver<JoinRequest>, player_infos: &mut Vec<PlayerInfo>) -> TickOutcome {
@@ -237,6 +243,12 @@ mod tests {
             panic!("expected JoinReply::Accepted");
         };
         server_connection
+    }
+
+    #[test]
+    fn tick_offset_after_one_hour_is_exactly_one_hour() {
+        let ticks_per_hour = TICK_RATE * 3600;
+        assert_eq!(compute_tick_offset(ticks_per_hour), Duration::from_secs(3600));
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::{
     session::{client_session::ConnectionLost, hud::FpsCounter},
 };
 use shared::protocol::ClientIntent;
+use shared::TICK_RATE;
 use std::time::Instant;
 use winit::{
     event_loop::EventLoopWindowTarget,
@@ -31,7 +32,7 @@ pub struct ClientApplication {
 }
 
 const MAX_CATCHUP: f32 = 0.25;
-const TICK_LENGTH: f32 = 1.0 / 60.0;
+const TICK_LENGTH: f32 = 1.0 / TICK_RATE as f32;
 const MINKOWKSI_EXPONENT: f32 = 2.0;
 
 impl ClientApplication {

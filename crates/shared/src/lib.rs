@@ -8,6 +8,7 @@ pub mod utils;
 
 use glam::Vec3;
 
+pub const TICK_RATE: u64 = 60;
 pub const WORLD_DISTANCE: i32 = 10;
 pub const WORLD_UP_VECTOR: Vec3 = Vec3::new(0.0, 1.0, 0.0);
 pub const CAMERA_FORWARD_OFFSET: f32 = 0.25;
