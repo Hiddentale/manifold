@@ -48,9 +48,7 @@ impl Session {
                     chunk_changes.unloaded_chunks.extend(positions);
                 }
                 Ok(ServerEvent::MovePlayer { position }) => {
-                    self.local_player.body.x = position.x;
-                    self.local_player.body.y = position.y;
-                    self.local_player.body.z = position.z;
+                    self.local_player.teleport_to(position);
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Err(ConnectionLost),

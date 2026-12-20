@@ -92,7 +92,10 @@ pub fn update_game_frame(application: &mut ClientApplication) {
                     .networking_handle
                     .outgoing
                     .send(ClientIntent::MovePlayer { position: player_position });
-                application.camera.sync_from_player(&session.local_player);
+                let progress_from_previous_to_current_tick = session.physics_accumulator / TICK_LENGTH;
+                application
+                    .camera
+                    .sync_from_player(&session.local_player, progress_from_previous_to_current_tick);
             }
             Err(ConnectionLost) => {
                 stop_playing(application);
@@ -105,6 +108,7 @@ pub fn update_game_frame(application: &mut ClientApplication) {
 fn update_physics(session: &mut Session, input: &InputState, delta_time: f32) {
     session.physics_accumulator = (session.physics_accumulator + delta_time).min(MAX_CATCHUP);
     while session.physics_accumulator >= TICK_LENGTH {
+        session.local_player.store_tick_start_position();
         input.tick_movement(&mut session.local_player, &session.world_replica, TICK_LENGTH, MINKOWKSI_EXPONENT);
         session.physics_accumulator -= TICK_LENGTH
     }

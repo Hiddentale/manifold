@@ -13,16 +13,8 @@ pub struct Camera {
 }
 
 impl Camera {
-    pub fn from_player(player: &LocalPlayer) -> Self {
-        Self {
-            position: player.camera_position(),
-            forward: player.body.forward,
-            right: player.body.right,
-        }
-    }
-
-    pub fn sync_from_player(&mut self, player: &LocalPlayer) {
-        self.position = player.camera_position();
+    pub fn sync_from_player(&mut self, player: &LocalPlayer, progress_from_previous_to_current_tick: f32) {
+        self.position = player.camera_position(progress_from_previous_to_current_tick);
         self.forward = player.body.forward;
         self.right = player.body.right;
     }
@@ -35,7 +27,11 @@ impl Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Self::from_player(&LocalPlayer::new())
+        Self {
+            position: Vec3::ZERO,
+            forward: Vec3::X,
+            right: Vec3::Z,
+        }
     }
 }
 
