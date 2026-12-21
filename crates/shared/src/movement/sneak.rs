@@ -21,12 +21,7 @@ pub(super) fn compute_sneak_factor(crouching: bool) -> f32 {
     }
 }
 
-pub(super) fn compute_edge_back_off(
-    body: &Body,
-    state: &MovementState,
-    planned: HorizontalVector,
-    world: &impl ChunkLookup,
-) -> HorizontalVector {
+pub(super) fn compute_edge_back_off(body: &Body, state: &MovementState, planned: HorizontalVector, world: &impl ChunkLookup) -> HorizontalVector {
     if !(state.crouching && body.on_ground) {
         return planned;
     }
