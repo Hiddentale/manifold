@@ -42,14 +42,36 @@ layout(std430, set = 0, binding = 6) buffer DrawArgs {
     uint first_instance;
 };
 
+struct GpuBlockTextures {
+    uint side;
+    uint top;
+    uint bottom;
+};
+
+layout(std430, set = 0, binding = 8) readonly buffer BlockTexturesTable {
+    GpuBlockTextures block_textures[];
+};
+
+const uint TOP_FACE = 2u;
+const uint BOTTOM_FACE = 3u;
+
+uint read_layer(uint block_id, uint face_index) {
+    GpuBlockTextures textures = block_textures[block_id];
+    if (face_index == TOP_FACE) {
+        return textures.top;
+    }
+    if (face_index == BOTTOM_FACE) {
+        return textures.bottom;
+    }
+    return textures.side;
+}
+
 struct GpuBlockProperties {
     uint opaque;
     uint solid;
     uint hardness;
     uint light_emission;
     uint can_fall;
-    uint top_texture;
-    uint side_texture;
 };
 
 layout(std430, set = 0, binding = 7) readonly buffer BlockPropertiesTable {
@@ -142,36 +164,37 @@ uint compute_face_mask(uint voxel_slot, uint boundary_slot, uint block, uint gx,
 
 void main() {
     uint slot = gl_WorkGroupID.x;
-    uint chunk_idx = (phase == 1u) ? visible_phase1[slot] : visible_phase2[slot];
-    MeshChunkInfo chunk = chunks[chunk_idx];
+    uint chunk_index = (phase == 1u) ? visible_phase1[slot] : visible_phase2[slot];
+    MeshChunkInfo chunk = chunks[chunk_index];
 
-    uint tid = gl_LocalInvocationID.x;
-    uint sx = (tid & 3u) * 4u;
-    uint sy = ((tid >> 2u) & 3u) * 4u;
-    uint sz = ((tid >> 4u) & 3u) * 4u;
-    if (!sub_chunk_occupied(chunk.voxel_slot, tid)) return;
+    uint sub_chunk = gl_LocalInvocationID.x;
+    uint sub_chunk_x = (sub_chunk & 3u) * 4u;
+    uint sub_chunk_y = ((sub_chunk >> 2u) & 3u) * 4u;
+    uint sub_chunk_z = ((sub_chunk >> 4u) & 3u) * 4u;
+    if (!sub_chunk_occupied(chunk.voxel_slot, sub_chunk)) return;
 
     for (uint v = 0u; v < 64u; v++) {
-        uint lx = v & 3u;
-        uint ly = (v >> 2u) & 3u;
-        uint lz = (v >> 4u) & 3u;
-        uint gx = sx + lx;
-        uint gy = sy + ly;
-        uint gz = sz + lz;
+        uint block_in_sub_chunk_x = v & 3u;
+        uint block_in_sub_chunk_y = (v >> 2u) & 3u;
+        uint block_in_sub_chunk_z = (v >> 4u) & 3u;
+        uint block_in_chunk_x = sub_chunk_x + block_in_sub_chunk_x;
+        uint block_in_chunk_y = sub_chunk_y + block_in_sub_chunk_y;
+        uint block_in_chunk_z = sub_chunk_z + block_in_sub_chunk_z;
 
-        uint block = read_block(chunk.voxel_slot, gx, gy, gz);
-        uint face_mask = compute_face_mask(chunk.voxel_slot, chunk.boundary_slot, block, gx, gy, gz);
+        uint block_id = read_block(chunk.voxel_slot, block_in_chunk_x, block_in_chunk_y, block_in_chunk_z);
+        uint face_mask = compute_face_mask(chunk.voxel_slot, chunk.boundary_slot, block_id, block_in_chunk_x, block_in_chunk_y, block_in_chunk_z);
         if (face_mask == 0u) continue;
 
         for (uint face = 0u; face < 6u; face++) {
             if ((face_mask & (1u << face)) == 0u) continue;
 
+            uint layer = read_layer(block_id, face);
             uint base = atomicAdd(vertex_count, 6u);
             uint face_slot = base / 6u;
             if (face_slot >= MAX_FACES) continue;
 
-            uint packed = gx | (gy << 5) | (gz << 10) | (face << 15) | (block << 18);
-            faces[face_slot] = uvec2(chunk_idx, packed);
+            uint packed = block_in_chunk_x | (block_in_chunk_y << 5) | (block_in_chunk_z << 10) | (face << 15) | (layer << 18);
+            faces[face_slot] = uvec2(chunk_index, packed);
         }
     }
 }

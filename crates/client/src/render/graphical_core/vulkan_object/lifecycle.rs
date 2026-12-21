@@ -1,5 +1,5 @@
 //! Creation, world entry/exit, and full teardown of `VulkanApplication`.
-
+use super::super::texture_data::{construct_gpu_texture_data, GpuBlockTexture, BLOCK_TEXTURES};
 use super::super::{
     buffers::allocate_and_fill_buffer,
     camera::{create_uniform_buffer, destroy_uniform_buffer},
@@ -76,6 +76,7 @@ unsafe fn create_resources(device: &Device, instance: &Instance, data: &mut Vulk
     let (texture_image, texture_memory, texture_image_view, texture_sampler) = create_texture_image(device, instance, data)?;
     descriptors::create_pool(device, data)?;
     upload_per_block_property_table(device, instance, data)?;
+    upload_per_block_texture_table(device, instance, data)?;
     let descriptor_sets = descriptors::allocate_set(device, data.descriptor_pool, data.descriptor_set_layout)?;
     let descriptor_set = descriptor_sets
         .first()
@@ -111,11 +112,32 @@ fn upload_per_block_property_table(device: &Device, instance: &Instance, data: &
     Ok(())
 }
 
-/// Destroys, and frees the block table buffer and its memory.
-fn destroy_block_table(device: &Device, data: &mut VulkanApplicationData) {
+fn upload_per_block_texture_table(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
+    let buffer_size_in_bytes = (size_of::<GpuBlockTexture>() * BLOCK_TEXTURES.len()) as u64;
+    let property_table: [GpuBlockTexture; BLOCK_TEXTURES.len()] = BLOCK_TEXTURES.each_ref().map(construct_gpu_texture_data);
+    let (block_texture_buffer, block_texture_memory) = unsafe {
+        allocate_and_fill_buffer(
+            &property_table,
+            buffer_size_in_bytes,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+            device,
+            instance,
+            data,
+            host_visible_coherent(),
+        )?
+    };
+    data.block_texture_buffer = block_texture_buffer;
+    data.block_texture_memory = block_texture_memory;
+    Ok(())
+}
+
+/// Destroys, and frees the block table and block texture buffers and their memory.
+fn destroy_block_and_texture_table(device: &Device, data: &mut VulkanApplicationData) {
     unsafe {
         device.destroy_buffer(data.block_storage_buffer, None);
         device.free_memory(data.block_storage_memory, None);
+        device.destroy_buffer(data.block_texture_buffer, None);
+        device.free_memory(data.block_texture_memory, None);
     }
 }
 
@@ -164,7 +186,7 @@ impl VulkanApplication {
     /// Calls unsafe Vulkan APIs.
     pub unsafe fn create_gpu_resources(&mut self) -> anyhow::Result<()> {
         let voxel_pool = VoxelPool::new(VOXEL_POOL_CAPACITY as u32, &self.device, &self.vulkan_instance, &mut self.data)?;
-        let face_gen_pipeline = FaceGenPipeline::create(&self.device, &voxel_pool, self.data.block_storage_buffer)?;
+        let face_gen_pipeline = FaceGenPipeline::create(&self.device, &voxel_pool, self.data.block_storage_buffer, self.data.block_texture_buffer)?;
         let vertex_pull_pipeline = VertexPullPipeline::create(&self.device, &self.data, &voxel_pool)?;
         let cull_compact_pipeline = CullCompactPipeline::create(&self.device, &self.data, &voxel_pool)?;
 
@@ -215,7 +237,7 @@ impl VulkanApplication {
         }
         compute_cull::destroy_depth_pyramid_pipeline(&self.device, &self.depth_pyramid_pipeline);
         destroy_textures(&self.device, &mut self.data);
-        destroy_block_table(&self.device, &mut self.data);
+        destroy_block_and_texture_table(&self.device, &mut self.data);
         destroy_uniform_buffer(&self.device, &mut self.data);
         self.device.destroy_descriptor_pool(self.data.descriptor_pool, None);
         self.device.destroy_descriptor_set_layout(self.data.descriptor_set_layout, None);

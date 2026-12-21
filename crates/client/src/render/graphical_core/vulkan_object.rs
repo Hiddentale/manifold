@@ -53,6 +53,8 @@ pub struct VulkanApplicationData {
     pub sky_pipeline_layout: vk::PipelineLayout,
     pub block_storage_buffer: vk::Buffer,
     pub block_storage_memory: vk::DeviceMemory,
+    pub block_texture_buffer: vk::Buffer,
+    pub block_texture_memory: vk::DeviceMemory,
 }
 
 /// Number of timestamp queries written per frame in `record_vertex_pull_command_buffer`.

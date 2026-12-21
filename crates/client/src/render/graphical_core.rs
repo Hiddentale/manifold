@@ -15,6 +15,7 @@ pub mod queue_families;
 pub mod render_pass;
 mod shaders;
 pub mod swapchain;
+pub mod texture_data;
 pub mod texture_mapping;
 pub mod ui_pipeline;
 pub mod vertex_pull_pipeline;

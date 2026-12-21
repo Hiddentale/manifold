@@ -1,3 +1,4 @@
+use super::texture_data::TEXTURES;
 use super::{buffers::allocate_and_fill_buffer, memory::find_memory_type, vulkan_object::VulkanApplicationData};
 use png::{Decoder, Transformations};
 use std::io::Cursor;
@@ -7,12 +8,11 @@ use vulkan_rust::{vk, Device, Instance};
 const TEXTURE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 const BYTES_PER_PIXEL: u32 = 4;
 
-const ATLAS_WIDTH: u32 = 32;
-const ATLAS_HEIGHT: u32 = 16;
+const TEXTURE_RESOLUTION: u32 = 16;
 
 /// Full mip chain: floor(log2(max(32,16))) + 1 = 6 levels.
 const MIP_LEVELS: u32 = {
-    let mut n = if ATLAS_WIDTH > ATLAS_HEIGHT { ATLAS_WIDTH } else { ATLAS_HEIGHT };
+    let mut n = TEXTURE_RESOLUTION;
     let mut levels = 1u32;
     while n > 1 {
         n /= 2;
@@ -21,17 +21,6 @@ const MIP_LEVELS: u32 = {
     levels
 };
 
-const TEXTURES: &[Option<&[u8]>] = &[
-    None,                                                       // 0: Air
-    Some(include_bytes!("../../../../../textures/grass.png")),  // 1: Grass
-    Some(include_bytes!("../../../../../textures/dirt.png")),   // 2: Dirt
-    Some(include_bytes!("../../../../../textures/stone.png")),  // 3: Stone
-    Some(include_bytes!("../../../../../textures/water.png")),  // 4: Water
-    Some(include_bytes!("../../../../../textures/sand.png")),   // 5: Sand
-    Some(include_bytes!("../../../../../textures/snow.png")),   // 6: Snow
-    Some(include_bytes!("../../../../../textures/gravel.png")), // 7: Gravel
-];
-
 /// Loads all block textures into a 2D array image (one layer per material).
 pub fn create_texture_image(
     device: &Device,
@@ -39,22 +28,17 @@ pub fn create_texture_image(
     data: &mut VulkanApplicationData,
 ) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
     let layer_count = TEXTURES.len() as u32;
-    let layer_bytes = (ATLAS_WIDTH * ATLAS_HEIGHT * BYTES_PER_PIXEL) as usize;
-    let mut all_bytes = vec![255u8; layer_bytes * layer_count as usize]; // white default
+    let mut all_textures_in_bytes = Vec::new();
 
-    for (i, entry) in TEXTURES.iter().enumerate() {
-        if let Some(png_bytes) = entry {
-            let (pixels, w, h) = decode_texture(png_bytes)?;
-            let dst = &mut all_bytes[i * layer_bytes..(i + 1) * layer_bytes];
-            blit_to_atlas(dst, &pixels, w, h);
-        }
+    for (index, texture) in TEXTURES.iter().enumerate() {
+        let mut pixel_bytes = decode_texture(index, texture.1)?;
+        all_textures_in_bytes.append(&mut pixel_bytes);
     }
 
-    let total_size = (layer_count * ATLAS_WIDTH * ATLAS_HEIGHT * BYTES_PER_PIXEL) as u64;
     let (staging_buffer, staging_buffer_memory) = unsafe {
         allocate_and_fill_buffer(
-            &all_bytes,
-            total_size,
+            &all_textures_in_bytes,
+            all_textures_in_bytes.len() as u64,
             vk::BufferUsageFlags::TRANSFER_SRC,
             device,
             instance,
@@ -77,43 +61,21 @@ pub fn create_texture_image(
     Ok((image, device_memory, image_view, sampler))
 }
 
-/// Copies source pixels into a 32x16 atlas layer.
-/// If source is 32x16, copies directly. If 16x16, duplicates into both halves.
-fn blit_to_atlas(dst: &mut [u8], src: &[u8], src_w: u32, src_h: u32) {
-    let bpp = BYTES_PER_PIXEL as usize;
-    if src_w == ATLAS_WIDTH && src_h == ATLAS_HEIGHT {
-        dst[..src.len()].copy_from_slice(src);
-    } else if src_w == ATLAS_HEIGHT && src_h == ATLAS_HEIGHT {
-        // 16x16 -> duplicate into left and right halves of 32x16
-        for row in 0..ATLAS_HEIGHT as usize {
-            let src_row_start = row * src_w as usize * bpp;
-            let src_row = &src[src_row_start..src_row_start + src_w as usize * bpp];
-            let dst_row_start = row * ATLAS_WIDTH as usize * bpp;
-            // Left half
-            dst[dst_row_start..dst_row_start + src_w as usize * bpp].copy_from_slice(src_row);
-            // Right half
-            let right_start = dst_row_start + src_w as usize * bpp;
-            dst[right_start..right_start + src_w as usize * bpp].copy_from_slice(src_row);
-        }
-    } else {
-        log::warn!(
-            "Texture {}x{} doesn't match atlas {}x{}, skipping",
-            src_w,
-            src_h,
-            ATLAS_WIDTH,
-            ATLAS_HEIGHT
-        );
-    }
-}
-
-fn decode_texture(png_bytes: &[u8]) -> anyhow::Result<(Vec<u8>, u32, u32)> {
+fn decode_texture(index: usize, png_bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
     let mut decoder = Decoder::new(Cursor::new(png_bytes));
     let transformations = Transformations::normalize_to_color8() | Transformations::ALPHA;
     decoder.set_transformations(transformations);
     let mut reader = decoder.read_info()?;
     let mut pixel_bytes = vec![0; reader.output_buffer_size().expect("Couldn't fit image in memory")];
     let output_info = reader.next_frame(&mut pixel_bytes)?;
-    Ok((pixel_bytes, output_info.width, output_info.height))
+    if output_info.width == 16 && output_info.height == 16 {
+        Ok(pixel_bytes)
+    } else {
+        panic!(
+            "Texture at index {:?} is of a wrong size, needs to be {TEXTURE_RESOLUTION} x {TEXTURE_RESOLUTION}",
+            index
+        )
+    }
 }
 
 fn create_array_image(device: &Device, layer_count: u32) -> anyhow::Result<vk::Image> {
@@ -121,8 +83,8 @@ fn create_array_image(device: &Device, layer_count: u32) -> anyhow::Result<vk::I
         .image_type(vk::ImageType::_2D)
         .format(TEXTURE_FORMAT)
         .extent(vk::Extent3D {
-            width: ATLAS_WIDTH,
-            height: ATLAS_HEIGHT,
+            width: TEXTURE_RESOLUTION,
+            height: TEXTURE_RESOLUTION,
             depth: 1,
         })
         .mip_levels(MIP_LEVELS)
@@ -191,7 +153,7 @@ fn transfer_array_image(
         );
 
         // Copy each layer's mip 0 from staging buffer.
-        let layer_size = (ATLAS_WIDTH * ATLAS_HEIGHT * BYTES_PER_PIXEL) as u64;
+        let layer_size = (TEXTURE_RESOLUTION * TEXTURE_RESOLUTION * BYTES_PER_PIXEL) as u64;
         let regions: Vec<vk::BufferImageCopy> = (0..layer_count)
             .map(|layer| {
                 let subresource = *vk::ImageSubresourceLayers::builder()
@@ -203,7 +165,7 @@ fn transfer_array_image(
                 *vk::BufferImageCopy::builder()
                     .buffer_offset(layer as u64 * layer_size)
                     .image_subresource(subresource)
-                    .image_extent(*vk::Extent3D::builder().width(ATLAS_WIDTH).height(ATLAS_HEIGHT).depth(1))
+                    .image_extent(*vk::Extent3D::builder().width(TEXTURE_RESOLUTION).height(TEXTURE_RESOLUTION).depth(1))
             })
             .collect();
 
@@ -211,8 +173,8 @@ fn transfer_array_image(
 
         // Generate mip chain via repeated blit. Each iteration reads from
         // level N (TRANSFER_SRC) and writes to level N+1 (TRANSFER_DST).
-        let mut mip_w = ATLAS_WIDTH as i32;
-        let mut mip_h = ATLAS_HEIGHT as i32;
+        let mut mip_w = TEXTURE_RESOLUTION as i32;
+        let mut mip_h = TEXTURE_RESOLUTION as i32;
         for level in 1..MIP_LEVELS {
             transition_mip_layout(
                 device,
