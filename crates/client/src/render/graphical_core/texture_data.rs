@@ -1,8 +1,4 @@
-use super::buffers::allocate_and_fill_buffer;
-use super::host_visible_coherent;
-use super::vulkan_object::VulkanApplicationData;
 use shared::block::{BlockType, BLOCKS};
-use vulkan_rust::{vk, Device, Instance};
 
 #[derive(Copy, Clone)]
 pub enum Texture {
@@ -123,25 +119,6 @@ const _: () = {
         i += 1;
     }
 };
-
-fn upload_per_block_textures_table(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
-    let buffer_size_in_bytes = (size_of::<GpuBlockTexture>() * BLOCK_TEXTURES.len()) as u64;
-    let property_table: [GpuBlockTexture; BLOCK_TEXTURES.len()] = BLOCK_TEXTURES.each_ref().map(construct_gpu_texture_data);
-    let (texture_storage_buffer, texture_storage_memory) = unsafe {
-        allocate_and_fill_buffer(
-            &property_table,
-            buffer_size_in_bytes,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-            device,
-            instance,
-            data,
-            host_visible_coherent(),
-        )?
-    };
-    data.texture_storage_buffer = texture_storage_buffer;
-    data.texture_storage_memory = texture_storage_memory;
-    Ok(())
-}
 
 /// Formats a block's texture data into std430 byte layout
 pub fn construct_gpu_texture_data(texture_data: &BlockTexture) -> GpuBlockTexture {

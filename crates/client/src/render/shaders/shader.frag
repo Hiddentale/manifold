@@ -26,32 +26,24 @@ float hash1(vec2 cell) {
 }
 
 // Stochastic tiling: randomly flips UV axes per block cell to break repetition.
-vec3 stochastic_sample(uint layer, vec2 faceUV, vec2 worldCell, float atlasOffsetU) {
+vec3 stochastic_sample(uint layer, vec2 faceUV, vec2 worldCell, bool isTop) {
     float r = hash1(worldCell);
     bool flipX = r > 0.5;
     // Only flip Y for the top face — side faces have a directional gradient
     // (grass at top, dirt at bottom) that must not be inverted.
-    bool flipY = atlasOffsetU > 0.25 && fract(r * 3.7) > 0.5;
+    bool flipY = isTop && fract(r * 3.7) > 0.5;
     vec2 uv = vec2(flipX ? 1.0 - faceUV.x : faceUV.x,
                    flipY ? 1.0 - faceUV.y : faceUV.y);
-    // Scale x into the correct atlas half [0, 0.5] or [0.5, 1.0]
-    uv.x = uv.x * 0.5 + atlasOffsetU;
     return texture(texArray, vec3(uv, float(layer))).rgb;
 }
 
+const uint TOP_FACE = 2u;
+
 void main() {
-    // Stochastic-tiling cell is the block's stable integer
-    // identity (chunk_pos*16 + block local), so the rotation is
-    // constant per block regardless of how curved the projection
-    // makes the face. The atlas top/side split is keyed off the
-    // block's *local* face id, not the world normal — this works for
-    // any cube face since "top" of a block on the planet means the
-    // block's local +Y face direction.
-    bool isTop = fragLocalFace == 2u;
-    float atlasOffset = isTop ? 0.5 : 0.0;
+    bool isTop = fragLocalFace == TOP_FACE;
     vec2 cell = vec2(float(fragBlockCell.x ^ (fragBlockCell.y * 73)),
                      float(fragBlockCell.z ^ (fragBlockCell.y * 19)));
-    vec3 baseColor = stochastic_sample(fragMaterialId, fragTexCoord, cell, atlasOffset);
+    vec3 baseColor = stochastic_sample(fragMaterialId, fragTexCoord, cell, isTop);
 
     vec3 N = normalize(fragNormalWorld);
     vec3 L = normalize(-ubo.light_direction);
