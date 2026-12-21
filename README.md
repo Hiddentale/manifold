@@ -49,10 +49,10 @@ cargo run --release
 |-----|--------|
 | WASD | Move |
 | Mouse | Look |
-| Space | Jump (walk mode) |
-| Shift | Fast fly |
-| E / Q | Fly up / down |
-| F | Toggle fly/walk |
-| Left click | Break block |
-| Right click | Place block |
-| Esc | Release cursor |
+| Space | Jump |
+| Left Ctrl/ Double tap W | Sprint |
+| Shift | Sneak |
+| F | Toggle fly mode|
+| Double tap Space | Fly |
+| Space / Shift | Fly up / down |
+| Esc | Exit to main menu |
