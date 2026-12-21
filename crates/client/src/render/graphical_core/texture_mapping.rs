@@ -1,4 +1,6 @@
 use super::{buffers::allocate_and_fill_buffer, memory::find_memory_type, vulkan_object::VulkanApplicationData};
+use png::{Decoder, Transformations};
+use std::io::Cursor;
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -105,11 +107,13 @@ fn blit_to_atlas(dst: &mut [u8], src: &[u8], src_w: u32, src_h: u32) {
 }
 
 fn decode_texture(png_bytes: &[u8]) -> anyhow::Result<(Vec<u8>, u32, u32)> {
-    let texture = image::load_from_memory(png_bytes)?;
-    let width = texture.width();
-    let height = texture.height();
-    let bytes = texture.to_rgba8().into_raw();
-    Ok((bytes, width, height))
+    let mut decoder = Decoder::new(Cursor::new(png_bytes));
+    let transformations = Transformations::normalize_to_color8() | Transformations::ALPHA;
+    decoder.set_transformations(transformations);
+    let mut reader = decoder.read_info()?;
+    let mut pixel_bytes = vec![0; reader.output_buffer_size().expect("Couldn't fit image in memory")];
+    let output_info = reader.next_frame(&mut pixel_bytes)?;
+    Ok((pixel_bytes, output_info.width, output_info.height))
 }
 
 fn create_array_image(device: &Device, layer_count: u32) -> anyhow::Result<vk::Image> {

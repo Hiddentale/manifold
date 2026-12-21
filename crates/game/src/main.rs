@@ -3,12 +3,13 @@ use anyhow::Result;
 use client::app::event_handling::{update_game_frame, ClientApplication};
 use client::app::window::{handle_device_event, handle_window_event, release_cursor};
 use winit::{event::Event, event_loop::EventLoop};
+mod console_logger;
 mod local_world;
 
 const APPLICATION_NAME: &str = "Manifold";
 
 fn main() -> Result<()> {
-    initialize_error_handler();
+    console_logger::install()?;
     let event_handler = EventLoop::new()?;
     let client_world = LocalWorld::new();
     let mut client_application = ClientApplication::new(&event_handler, APPLICATION_NAME, Box::new(client_world))?;
@@ -31,8 +32,4 @@ fn main() -> Result<()> {
         })
         .expect("Main function crashed!");
     Ok(())
-}
-
-fn initialize_error_handler() {
-    pretty_env_logger::init();
 }
