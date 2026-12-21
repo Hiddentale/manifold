@@ -16,7 +16,6 @@ use winit::{
 };
 
 const FLY_MODE_KEY: KeyCode = KeyCode::KeyF;
-const JUMP_KEY: KeyCode = KeyCode::Space;
 
 pub fn handle_window_event(event: WindowEvent, event_info: &mut ClientApplication, current_window: &EventLoopWindowTarget<()>) {
     match event {
@@ -65,10 +64,7 @@ fn handle_keyboard_input(key_event: KeyEvent, application: &mut ClientApplicatio
                         return;
                     }
                     if key_code == FLY_MODE_KEY && !key_event.repeat {
-                        session.local_player.body.toggle_fly_mode();
-                    }
-                    if key_code == JUMP_KEY {
-                        session.local_player.body.jump();
+                        session.local_player.movement.toggle_fly_mode();
                     }
                     application.input.key_pressed(key_code);
                 }

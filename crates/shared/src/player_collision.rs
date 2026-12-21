@@ -1,8 +1,10 @@
 use super::chunk::ChunkLookup;
 use glam::Vec3;
+use std::ops::RangeInclusive;
 
-const GRAVITY: f32 = 20.0;
-const JUMP_VELOCITY: Vec3 = Vec3::new(0.0, 8.0, 0.0);
+const CONTACT_TOLERANCE: f32 = 1e-3;
+pub const STANDING_HEIGHT: f32 = 1.8;
+pub const CROUCHING_HEIGHT: f32 = 1.5;
 
 /// Keeps pitch just short of ±90° so forward/right never go parallel to WORLD_UP.
 const PITCH_LIMIT: f32 = 1.5533; // ~89 degrees
@@ -18,7 +20,6 @@ pub struct Body {
     pub right: Vec3,
     pub velocity: Vec3,
     pub on_ground: bool,
-    pub fly_mode: bool,
 }
 
 impl Body {
@@ -28,81 +29,71 @@ impl Body {
             x: 0.0,
             y: 90.0,
             z: 0.0,
-            height: 1.7,
+            height: STANDING_HEIGHT,
             half_width: 0.3,
             forward: Vec3::ZERO,
             right: Vec3::ZERO,
             velocity: Vec3::ZERO,
             on_ground: true,
-            fly_mode: false,
         }
     }
-    /// Cartesian body-center position.
     pub fn world_position(&self) -> Vec3 {
         Vec3::new(self.x, self.y, self.z)
     }
 
-    pub fn fly_move(&mut self, delta: Vec3) {
-        self.x += delta.x;
-        self.y += delta.y;
-        self.z += delta.z;
+    pub fn move_along(&mut self, axis: Axis, distance: f32) {
+        match axis {
+            Axis::X => self.x += distance,
+            Axis::Y => self.y += distance,
+            Axis::Z => self.z += distance,
+        }
     }
 
-    pub fn apply_physics(&mut self, dt: f32, world: &impl ChunkLookup) {
-        if !self.fly_mode {
-            self.velocity.y -= GRAVITY * dt;
-            if !self.can_move(0.0, self.velocity.y * dt, 0.0, world) {
-                if self.velocity.y <= 0.0 {
-                    self.on_ground = true;
-                }
-                self.velocity.y = 0.0;
+    pub fn compute_clipped_distance(&self, axis: Axis, distance: f32, world: &impl ChunkLookup) -> f32 {
+        if distance > 0.0 {
+            self.compute_clipped_positive_distance(axis, distance, world)
+        } else if distance < 0.0 {
+            self.compute_clipped_negative_distance(axis, distance, world)
+        } else {
+            0.0
+        }
+    }
+
+    fn compute_clipped_positive_distance(&self, axis: Axis, distance: f32, world: &impl ChunkLookup) -> f32 {
+        let leading_face = self.compute_box_max()[axis.index()];
+        let mut layer = (leading_face - CONTACT_TOLERANCE).ceil() as i32;
+        while (layer as f32) < leading_face + distance {
+            if self.is_layer_solid(axis, layer, world) {
+                return layer as f32 - leading_face;
             }
+            layer += 1;
         }
+        distance
     }
 
-    pub fn can_move(&mut self, dx: f32, dy: f32, dz: f32, world: &impl ChunkLookup) -> bool {
-        let old_x = self.x;
-        let old_y = self.y;
-        let old_z = self.z;
-
-        self.x += dx;
-        self.y += dy;
-        self.z += dz;
-
-        if self.capsule_collides(world) {
-            self.x = old_x;
-            self.y = old_y;
-            self.z = old_z;
-            return false;
+    fn compute_clipped_negative_distance(&self, axis: Axis, distance: f32, world: &impl ChunkLookup) -> f32 {
+        let leading_face = self.compute_box_min()[axis.index()];
+        let mut layer = (leading_face + CONTACT_TOLERANCE).floor() as i32 - 1;
+        while ((layer + 1) as f32) > leading_face + distance {
+            if self.is_layer_solid(axis, layer, world) {
+                return (layer + 1) as f32 - leading_face;
+            }
+            layer -= 1;
         }
-        true
+        distance
     }
 
-    /// Walk-mode horizontal move with wall sliding: if the combined (x, z)
-    /// move is blocked, retry each axis independently.
-    pub fn walk(&mut self, direction: Vec3, world: &impl ChunkLookup) {
-        if self.can_move(direction.x, 0.0, direction.z, world) {
-            return;
-        }
-        self.can_move(direction.x, 0.0, 0.0, world);
-        self.can_move(0.0, 0.0, direction.z, world);
-    }
-
-    pub fn capsule_collides(&self, world: &impl ChunkLookup) -> bool {
-        let offsets = [
-            (-self.half_width, -self.half_width),
-            (-self.half_width, self.half_width),
-            (self.half_width, -self.half_width),
-            (self.half_width, self.half_width),
-        ];
-
-        for y_offset in [0.0, 0.85, self.height] {
-            for &(dx, dz) in &offsets {
-                if world.block_solid_at(
-                    (self.x + dx).floor() as i32,
-                    (self.y + y_offset).floor() as i32,
-                    (self.z + dz).floor() as i32,
-                ) {
+    fn is_layer_solid(&self, axis: Axis, layer: i32, world: &impl ChunkLookup) -> bool {
+        let min = self.compute_box_min();
+        let max = self.compute_box_max();
+        let [first, second] = axis.compute_other_indices();
+        for first_block in compute_block_span(min[first], max[first]) {
+            for second_block in compute_block_span(min[second], max[second]) {
+                let mut block = [0; 3];
+                block[axis.index()] = layer;
+                block[first] = first_block;
+                block[second] = second_block;
+                if world.block_solid_at(block[0], block[1], block[2]) {
                     return true;
                 }
             }
@@ -110,17 +101,53 @@ impl Body {
         false
     }
 
-    pub fn jump(&mut self) {
-        if self.on_ground && !self.fly_mode {
-            self.velocity += JUMP_VELOCITY;
-            self.on_ground = false;
+    pub fn has_drop_below(&self, offset_x: f32, offset_z: f32, depth: f32, world: &impl ChunkLookup) -> bool {
+        let min = self.compute_box_min();
+        let max = self.compute_box_max();
+        for block_x in compute_block_span(min.x + offset_x, max.x + offset_x) {
+            for block_y in compute_block_span(min.y - depth, min.y) {
+                for block_z in compute_block_span(min.z + offset_z, max.z + offset_z) {
+                    if world.block_solid_at(block_x, block_y, block_z) {
+                        return false;
+                    }
+                }
+            }
         }
+        true
     }
 
-    pub fn toggle_fly_mode(&mut self) {
-        self.fly_mode = !self.fly_mode;
-        self.velocity = Vec3::ZERO;
+    fn compute_box_min(&self) -> Vec3 {
+        Vec3::new(self.x - self.half_width, self.y, self.z - self.half_width)
     }
+
+    fn compute_box_max(&self) -> Vec3 {
+        Vec3::new(self.x + self.half_width, self.y + self.height, self.z + self.half_width)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+
+impl Axis {
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    fn compute_other_indices(self) -> [usize; 2] {
+        match self {
+            Axis::X => [1, 2],
+            Axis::Y => [0, 2],
+            Axis::Z => [0, 1],
+        }
+    }
+}
+
+fn compute_block_span(min: f32, max: f32) -> RangeInclusive<i32> {
+    (min + CONTACT_TOLERANCE).floor() as i32..=(max - CONTACT_TOLERANCE).ceil() as i32 - 1
 }
 
 pub struct Orientation {

@@ -3,7 +3,7 @@ use crate::session::client_session::Session;
 
 pub enum GameState {
     Menu(MenuState),
-    Playing(Session),
+    Playing(Box<Session>),
 }
 
 impl GameState {
