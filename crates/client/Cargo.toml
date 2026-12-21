@@ -15,7 +15,7 @@ log = {workspace = true}
 winit = {workspace = true}
 thiserror = "1"
 vulkan-rust = "0.10.2"
-image = "0.25.6"
+png = "0.18.1"
 
 [dev-dependencies]
 memoffset = "0.9"
