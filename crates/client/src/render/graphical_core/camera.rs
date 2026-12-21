@@ -3,13 +3,15 @@ use crate::session::player::LocalPlayer;
 use glam::{Mat4, Vec3};
 use vulkan_rust::{vk, Device, Instance};
 
-pub const FOV_DEGREES: f32 = 90.0;
+pub const FOV_DEGREES: f32 = 70.0;
 const NEAR_PLANE: f32 = 0.1;
 
 pub struct Camera {
     pub position: Vec3,
     pub forward: Vec3,
     pub right: Vec3,
+    pub fov_degrees: f32,
+    pub bob_transform: Mat4,
 }
 
 impl Camera {
@@ -17,11 +19,13 @@ impl Camera {
         self.position = player.camera_position(progress_from_previous_to_current_tick);
         self.forward = player.body.forward;
         self.right = player.body.right;
+        self.bob_transform = player.view_bob.compute_view_transform(progress_from_previous_to_current_tick);
+        self.fov_degrees = FOV_DEGREES * player.compute_interpolated_fov_multiplier(progress_from_previous_to_current_tick);
     }
 
     pub fn view_matrix(&self) -> Mat4 {
         let view_up = self.right.cross(self.forward).normalize_or(Vec3::Y);
-        Mat4::look_at_rh(self.position, self.position + self.forward, view_up)
+        self.bob_transform * Mat4::look_at_rh(self.position, self.position + self.forward, view_up)
     }
 }
 
@@ -31,6 +35,8 @@ impl Default for Camera {
             position: Vec3::ZERO,
             forward: Vec3::X,
             right: Vec3::Z,
+            fov_degrees: FOV_DEGREES,
+            bob_transform: Mat4::IDENTITY,
         }
     }
 }
@@ -143,7 +149,7 @@ pub fn destroy_uniform_buffer(device: &Device, vulkan_application_data: &mut Vul
 pub fn view_projection_matrix(camera: &Camera, extent: vk::Extent2D) -> Mat4 {
     let width = extent.width as f32;
     let height = extent.height as f32;
-    let projection = reverse_z_infinite_perspective(FOV_DEGREES.to_radians(), width / height, NEAR_PLANE);
+    let projection = reverse_z_infinite_perspective(camera.fov_degrees.to_radians(), width / height, NEAR_PLANE);
     projection * camera.view_matrix()
 }
 

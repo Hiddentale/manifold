@@ -8,7 +8,6 @@ use crate::{
     render::graphical_core::{camera::Camera, visibility::compute_and_apply_pool_changes, vulkan_object::VulkanApplication},
     session::{client_session::ConnectionLost, hud::FpsCounter},
 };
-use shared::protocol::ClientIntent;
 use shared::TICK_RATE;
 use std::time::Instant;
 use winit::{
@@ -33,7 +32,6 @@ pub struct ClientApplication {
 
 const MAX_CATCHUP: f32 = 0.25;
 const TICK_LENGTH: f32 = 1.0 / TICK_RATE as f32;
-const MINKOWKSI_EXPONENT: f32 = 2.0;
 
 impl ClientApplication {
     pub fn new(event_handler: &EventLoopWindowTarget<()>, game_title: &str, client_world: Box<dyn WorldAccess>) -> anyhow::Result<ClientApplication> {
@@ -86,12 +84,7 @@ pub fn update_game_frame(application: &mut ClientApplication) {
                     compute_and_apply_pool_changes(voxel_pool, &session.world_replica, &chunk_changes);
                 }
                 application.input.apply_camera_rotation(&mut session.local_player);
-                update_physics(session, &application.input, delta_time);
-                let player_position = session.local_player.body.world_position();
-                let _ = session // If server is gone, we'll already error out of it on the next frame
-                    .networking_handle
-                    .outgoing
-                    .send(ClientIntent::MovePlayer { position: player_position });
+                update_physics(session, &mut application.input, delta_time);
                 let progress_from_previous_to_current_tick = session.physics_accumulator / TICK_LENGTH;
                 application
                     .camera
@@ -105,11 +98,12 @@ pub fn update_game_frame(application: &mut ClientApplication) {
     application.user_window.request_redraw();
 }
 
-fn update_physics(session: &mut Session, input: &InputState, delta_time: f32) {
+fn update_physics(session: &mut Session, input: &mut InputState, delta_time: f32) {
     session.physics_accumulator = (session.physics_accumulator + delta_time).min(MAX_CATCHUP);
     while session.physics_accumulator >= TICK_LENGTH {
-        session.local_player.store_tick_start_position();
-        input.tick_movement(&mut session.local_player, &session.world_replica, TICK_LENGTH, MINKOWKSI_EXPONENT);
+        let movement_input = input.take_movement_input(session.local_player.orientation.yaw);
+        session.local_player.update_tick(&movement_input, &session.world_replica);
+        session.send_position_if_moved();
         session.physics_accumulator -= TICK_LENGTH
     }
 }

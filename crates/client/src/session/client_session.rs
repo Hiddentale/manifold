@@ -1,9 +1,11 @@
 use super::player::LocalPlayer;
 use super::world_replica::WorldReplica;
 use crate::session::chunk_changes::ClientChunkChanges;
+use glam::Vec3;
 use shared::protocol::{ClientIntent, ServerEvent};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 const MAX_EVENTS_PER_FRAME: u32 = 10000;
+const MIN_SENT_MOVE: f32 = 2e-4;
 
 pub struct NetworkingHandle {
     pub outgoing: Sender<ClientIntent>,
@@ -18,6 +20,7 @@ pub struct Session {
     pub physics_accumulator: f32,
     pub world_replica: WorldReplica,
     pub networking_handle: NetworkingHandle,
+    last_sent_position: Option<Vec3>,
 }
 
 impl Session {
@@ -30,7 +33,23 @@ impl Session {
                 outgoing: sender,
                 incoming: receiver,
             },
+            last_sent_position: None,
         }
+    }
+
+    pub fn send_position_if_moved(&mut self) {
+        let position = self.local_player.body.world_position();
+        if self
+            .last_sent_position
+            .is_some_and(|last_sent| last_sent.distance_squared(position) < MIN_SENT_MOVE * MIN_SENT_MOVE)
+        {
+            return;
+        }
+        let _ = self // If server is gone, we'll already error out of it on the next frame
+            .networking_handle
+            .outgoing
+            .send(ClientIntent::MovePlayer { position });
+        self.last_sent_position = Some(position);
     }
     pub fn process_events(&mut self) -> Result<ClientChunkChanges, ConnectionLost> {
         let mut chunk_changes = ClientChunkChanges {
@@ -55,5 +74,36 @@ impl Session {
             }
         }
         Ok(chunk_changes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    const WALK_STEP: f32 = 0.07;
+
+    fn create_session() -> (Session, Receiver<ClientIntent>) {
+        let (intent_sender, intent_receiver) = channel::<ClientIntent>();
+        let (_event_sender, event_receiver) = channel::<ServerEvent>();
+        (Session::new(intent_sender, event_receiver), intent_receiver)
+    }
+
+    #[test]
+    fn standing_still_sends_position_only_once() {
+        let (mut session, intents) = create_session();
+        session.send_position_if_moved();
+        session.send_position_if_moved();
+        assert_eq!(intents.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn moving_sends_the_new_position() {
+        let (mut session, intents) = create_session();
+        session.send_position_if_moved();
+        session.local_player.body.x += WALK_STEP;
+        session.send_position_if_moved();
+        assert_eq!(intents.try_iter().count(), 2);
     }
 }

@@ -1,18 +1,25 @@
-use crate::session::{player::LocalPlayer, world_replica::WorldReplica};
-use shared::metric;
+use crate::session::player::LocalPlayer;
 use shared::movement::MovementInput;
 use std::collections::HashSet;
+use std::mem::take;
 use winit::{event::MouseButton, keyboard::KeyCode};
 
-const MOVE_SPEED: f32 = 15.0;
-const SPRINT_MULTIPLIER: f32 = 10.0;
 const MOUSE_SENSITIVITY: f32 = 0.003;
+
+const JUMP_KEY: KeyCode = KeyCode::Space;
+const FORWARD_KEY: KeyCode = KeyCode::KeyW;
+const BACKWARD_KEY: KeyCode = KeyCode::KeyS;
+const LEFT_KEY: KeyCode = KeyCode::KeyA;
+const RIGHT_KEY: KeyCode = KeyCode::KeyD;
+const SPRINT_KEY: KeyCode = KeyCode::ControlLeft;
+const SNEAK_KEY: KeyCode = KeyCode::ShiftLeft;
 
 pub struct InputState {
     pressed_keys: HashSet<KeyCode>,
     mouse_delta: (f64, f64),
     left_click: bool,
     right_click: bool,
+    jump_pressed_since_last_tick: bool,
 }
 
 impl InputState {
@@ -23,11 +30,15 @@ impl InputState {
             mouse_delta: (0.0, 0.0),
             left_click: false,
             right_click: false,
+            jump_pressed_since_last_tick: false,
         }
     }
 
     pub fn key_pressed(&mut self, key: KeyCode) {
         self.pressed_keys.insert(key);
+        if key == JUMP_KEY {
+            self.jump_pressed_since_last_tick = true;
+        }
     }
 
     pub fn key_released(&mut self, key: KeyCode) {
@@ -63,7 +74,23 @@ impl InputState {
     }
 
     pub fn take_movement_input(&mut self, yaw: f32) -> MovementInput {
-        MovementInput { yaw, ..Default::default() }
+        let jump_pressed = take(&mut self.jump_pressed_since_last_tick);
+        MovementInput {
+            forward: self.compute_axis(FORWARD_KEY, BACKWARD_KEY),
+            strafe: self.compute_axis(RIGHT_KEY, LEFT_KEY),
+            jump: jump_pressed || self.is_pressed(JUMP_KEY),
+            sprint: self.is_pressed(SPRINT_KEY),
+            sneak: self.is_pressed(SNEAK_KEY),
+            yaw,
+        }
+    }
+
+    fn compute_axis(&self, positive: KeyCode, negative: KeyCode) -> f32 {
+        match (self.is_pressed(positive), self.is_pressed(negative)) {
+            (true, false) => 1.0,
+            (false, true) => -1.0,
+            _ => 0.0,
+        }
     }
 
     /// Mouse look, call every render frame for smoothness.
@@ -73,85 +100,19 @@ impl InputState {
         player.orientation.rotate_yaw(&mut player.body, -dx as f32 * MOUSE_SENSITIVITY);
         player.orientation.rotate_pitch(&mut player.body, -dy as f32 * MOUSE_SENSITIVITY);
     }
-
-    /// Per-physics-tick movement step. Reads pressed keys and
-    /// applies one fixed-dt move + physics integration.
-    pub fn tick_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, tick_length: f32, minkowski_exponent: f32) {
-        if player.body.fly_mode {
-            self.apply_fly_movement(player, tick_length, minkowski_exponent);
-        } else {
-            self.apply_walk_movement(player, world, tick_length, minkowski_exponent);
-        }
-        player.body.apply_physics(tick_length, world);
-    }
-
-    fn apply_fly_movement(&self, player: &mut LocalPlayer, tick_length: f32, minkowski_exponent: f32) {
-        let multiplier = if self.is_pressed(KeyCode::ShiftLeft) { SPRINT_MULTIPLIER } else { 1.0 };
-        let speed = MOVE_SPEED * multiplier * tick_length;
-        let front = player.body.forward;
-        let right = player.right_vector();
-        let up = right.cross(front).normalize_or(player.up());
-
-        let mut move_dir = glam::Vec3::ZERO;
-        if self.is_pressed(KeyCode::KeyW) {
-            move_dir += front;
-        }
-        if self.is_pressed(KeyCode::KeyS) {
-            move_dir -= front;
-        }
-        if self.is_pressed(KeyCode::KeyD) {
-            move_dir += right;
-        }
-        if self.is_pressed(KeyCode::KeyA) {
-            move_dir -= right;
-        }
-        if self.is_pressed(KeyCode::KeyE) {
-            move_dir += up;
-        }
-        if self.is_pressed(KeyCode::KeyQ) {
-            move_dir -= up;
-        }
-
-        if move_dir != glam::Vec3::ZERO {
-            let scale = metric::metric_speed_scale(move_dir, minkowski_exponent);
-            player.body.fly_move(move_dir.normalize() * speed * scale);
-        }
-    }
-
-    /// Walk movement: WASD moves in the local tangent plane (ignoring pitch).
-    fn apply_walk_movement(&self, player: &mut LocalPlayer, world: &WorldReplica, tick_length: f32, minkowski_exponent: f32) {
-        let speed = MOVE_SPEED * tick_length;
-        let up = player.up();
-        let front = player.body.forward;
-        let forward = (front - up * front.dot(up)).normalize_or(player.right_vector());
-        let right = forward.cross(up).normalize_or(player.right_vector());
-
-        let mut move_dir = glam::Vec3::ZERO;
-        if self.is_pressed(KeyCode::KeyW) {
-            move_dir += forward;
-        }
-        if self.is_pressed(KeyCode::KeyS) {
-            move_dir -= forward;
-        }
-        if self.is_pressed(KeyCode::KeyD) {
-            move_dir += right;
-        }
-        if self.is_pressed(KeyCode::KeyA) {
-            move_dir -= right;
-        }
-
-        if move_dir != glam::Vec3::ZERO {
-            let scale = metric::metric_speed_scale(move_dir, minkowski_exponent);
-            player.body.walk(move_dir.normalize() * speed * scale, world);
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const JUMP_KEY: KeyCode = KeyCode::Space;
+    #[test]
+    fn holding_sprint_key_while_walking_requests_sprint() {
+        let mut input = InputState::new();
+        input.key_pressed(FORWARD_KEY);
+        input.key_pressed(SPRINT_KEY);
+        assert!(input.take_movement_input(0.0).sprint);
+    }
 
     #[test]
     fn jump_pressed_and_released_between_ticks_is_not_lost() {

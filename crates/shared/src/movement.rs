@@ -1,13 +1,30 @@
 use super::chunk::ChunkLookup;
 use super::player_collision::Body;
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct MovementInput {
-    pub forward: f32,
-    pub strafe: f32,
-    pub jump: bool,
-    pub sprint: bool,
-    pub yaw: f32,
-}
+mod double_tap;
+mod flight;
+mod horizontal_vector;
+mod input;
+mod intent;
+mod physics;
+mod sneak;
+mod sprint;
+mod state;
+mod walking;
 
-pub fn update(_body: &mut Body, _input: &MovementInput, _world: &impl ChunkLookup) {}
+pub use input::MovementInput;
+pub use sprint::SPRINT_MULTIPLIER;
+pub use state::MovementState;
+
+pub fn update_movement(body: &mut Body, state: &mut MovementState, input: &MovementInput, world: &impl ChunkLookup) {
+    sneak::update_crouch(body, state, input);
+    sprint::update_sprint(state, input);
+    flight::update_flying_toggle(body, state, input);
+    physics::update_horizontal_rest(body);
+    if state.flying {
+        flight::update_flight(body, state, input, world);
+    } else {
+        walking::update_walking(body, state, input, world);
+    }
+    flight::update_landing(body, state);
+}

@@ -17,7 +17,7 @@ pub(super) fn start_playing(application: &mut ClientApplication) -> anyhow::Resu
         };
     }
     let session = Session::new(server_connection.intent_sender, server_connection.event_receiver);
-    application.game_state = GameState::Playing(session);
+    application.game_state = GameState::Playing(Box::new(session));
     grab_cursor(&application.user_window);
     Ok(())
 }
