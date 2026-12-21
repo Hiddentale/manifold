@@ -26,8 +26,6 @@ pub fn construct_gpu_block_properties(block_properties: &BlockProperties) -> Gpu
         hardness: block_properties.hardness,
         light_emission: block_properties.light_emission,
         can_fall: block_properties.can_fall as u32,
-        top_texture: block_properties.top_texture,
-        side_texture: block_properties.side_texture,
     }
 }
 
@@ -39,12 +37,10 @@ pub struct GpuBlockProperties {
     hardness: u32,
     light_emission: u32,
     can_fall: u32,
-    top_texture: u32,
-    side_texture: u32,
 }
 
 const _: () = assert!(
-    size_of::<GpuBlockProperties>() == 28,
+    size_of::<GpuBlockProperties>() == 20,
     "GPU Block Properties layout has changed, update the matching struct in the shader file"
 );
 
@@ -56,8 +52,6 @@ pub struct BlockProperties {
     hardness: u32,
     light_emission: u32,
     can_fall: bool,
-    top_texture: u32,  //Future placeholder
-    side_texture: u32, //Future placeholder
 }
 
 /// A list of all possible blocks
@@ -69,8 +63,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: false,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Grass,
@@ -79,8 +71,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: false,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Dirt,
@@ -89,8 +79,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: false,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Stone,
@@ -99,8 +87,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: false,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Water,
@@ -109,8 +95,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: false,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Sand,
@@ -119,8 +103,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: true,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Snow,
@@ -129,8 +111,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: true,
-        top_texture: 0,
-        side_texture: 0,
     },
     BlockProperties {
         block_type: BlockType::Gravel,
@@ -139,8 +119,6 @@ pub const BLOCKS: [BlockProperties; 8] = [
         hardness: 0,
         light_emission: 0,
         can_fall: true,
-        top_texture: 0,
-        side_texture: 0,
     },
 ];
 
@@ -180,8 +158,6 @@ mod tests {
             hardness: 0,
             light_emission: 0,
             can_fall: false,
-            top_texture: 0,
-            side_texture: 0,
         };
         let gpu_block_properties = construct_gpu_block_properties(&block_properties);
         assert_eq!(gpu_block_properties.opaque, 1);
