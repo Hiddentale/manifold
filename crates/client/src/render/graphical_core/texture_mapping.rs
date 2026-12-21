@@ -1,5 +1,5 @@
 use super::{buffers::allocate_and_fill_buffer, memory::find_memory_type, vulkan_object::VulkanApplicationData};
-use png::{Decoder, OutputInfo, Transformations};
+use png::{Decoder, Transformations};
 use std::io::Cursor;
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
