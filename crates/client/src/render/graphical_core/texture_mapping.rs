@@ -1,3 +1,4 @@
+use super::texture_data::TEXTURES;
 use super::{buffers::allocate_and_fill_buffer, memory::find_memory_type, vulkan_object::VulkanApplicationData};
 use png::{Decoder, Transformations};
 use std::io::Cursor;
@@ -20,17 +21,6 @@ const MIP_LEVELS: u32 = {
     levels
 };
 
-const TEXTURES: &[&[u8]] = &[
-    include_bytes!("../../../../../textures/grass_top.png"),
-    include_bytes!("../../../../../textures/grass_side.png"),
-    include_bytes!("../../../../../textures/dirt.png"),
-    include_bytes!("../../../../../textures/stone.png"),
-    include_bytes!("../../../../../textures/water.png"),
-    include_bytes!("../../../../../textures/sand.png"),
-    include_bytes!("../../../../../textures/snow.png"),
-    include_bytes!("../../../../../textures/gravel.png"),
-];
-
 /// Loads all block textures into a 2D array image (one layer per material).
 pub fn create_texture_image(
     device: &Device,
@@ -41,7 +31,7 @@ pub fn create_texture_image(
     let mut all_textures_in_bytes = Vec::new();
 
     for (index, texture) in TEXTURES.iter().enumerate() {
-        let mut pixel_bytes = decode_texture(index, texture)?;
+        let mut pixel_bytes = decode_texture(index, texture.1)?;
         all_textures_in_bytes.append(&mut pixel_bytes);
     }
 
