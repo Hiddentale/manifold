@@ -5,6 +5,7 @@ pub mod metric;
 pub mod movement;
 pub mod player_collision;
 pub mod protocol;
+pub mod raycast;
 pub mod utils;
 
 use glam::Vec3;
