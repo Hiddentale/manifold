@@ -30,20 +30,19 @@ pub fn find_first_solid_block(camera_position: Vec3, look_direction: Vec3, reach
     let z_face = if step.z > 0 { BlockFace::NegativeZ } else { BlockFace::PositiveZ };
 
     while t_max.x < reach || t_max.y < reach || t_max.z < reach {
-        let last_face_traversed;
-        if t_max.x <= t_max.y && t_max.x <= t_max.z {
+        let last_face_traversed = if t_max.x <= t_max.y && t_max.x <= t_max.z {
             t_max.x += t_delta.x;
             voxel.x += step.x;
-            last_face_traversed = x_face;
+            x_face
         } else if t_max.y <= t_max.x && t_max.y <= t_max.z {
             t_max.y += t_delta.y;
             voxel.y += step.y;
-            last_face_traversed = y_face;
+            y_face
         } else {
             t_max.z += t_delta.z;
             voxel.z += step.z;
-            last_face_traversed = z_face;
-        }
+            z_face
+        };
         if world.block_solid_at(voxel.x, voxel.y, voxel.z) {
             return Some((voxel, last_face_traversed));
         }
