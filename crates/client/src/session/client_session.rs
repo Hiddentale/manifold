@@ -22,6 +22,7 @@ pub struct Session {
     pub physics_accumulator: f32,
     pub world_replica: WorldReplica,
     pub networking_handle: NetworkingHandle,
+    pub chunk_changes: ClientChunkChanges,
     last_sent_position: Option<Vec3>,
 }
 
@@ -35,6 +36,7 @@ impl Session {
                 outgoing: sender,
                 incoming: receiver,
             },
+            chunk_changes: ClientChunkChanges { loaded_chunks: Vec::new(), unloaded_chunks: Vec::new() },
             last_sent_position: None,
         }
     }
@@ -59,15 +61,16 @@ impl Session {
         let camera_position = self.local_player.camera_position(progress_from_previous_to_current_tick);
         let look_direction = self.local_player.body.forward;
         let reach = self.local_player.body.reach;
-        let world = &self.world_replica;
+        let world = &mut self.world_replica;
         if let Some((block_position, face)) = find_first_solid_block(camera_position, look_direction, reach, world) {
             let position = block_position + face.convert_to_offset();
+            let chunk_pos = world.set_block_at(position, block_type).expect("ChunkPos should exist");
             let _ = self // If server is gone, we'll already error out of it on the next frame
                 .networking_handle
                 .outgoing
                 .send(ClientIntent::PlaceBlock { position, block_type });
+            self.chunk_changes.loaded_chunks.push(chunk_pos);
         }
-        
     }
     
     pub fn process_events(&mut self) -> Result<ClientChunkChanges, ConnectionLost> {
