@@ -3,6 +3,8 @@ use super::world_replica::WorldReplica;
 use crate::session::chunk_changes::ClientChunkChanges;
 use glam::Vec3;
 use shared::protocol::{ClientIntent, ServerEvent};
+use shared::block::BlockType;
+use shared::raycast::find_first_solid_block;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 const MAX_EVENTS_PER_FRAME: u32 = 10000;
 const MIN_SENT_MOVE: f32 = 2e-4;
@@ -51,6 +53,23 @@ impl Session {
             .send(ClientIntent::MovePlayer { position });
         self.last_sent_position = Some(position);
     }
+
+    
+    pub fn place_targeted_block(&mut self, block_type: BlockType, progress_from_previous_to_current_tick: f32) {
+        let camera_position = self.local_player.camera_position(progress_from_previous_to_current_tick);
+        let look_direction = self.local_player.body.forward;
+        let reach = self.local_player.body.reach;
+        let world = &self.world_replica;
+        if let Some((block_position, face)) = find_first_solid_block(camera_position, look_direction, reach, world) {
+            let position = block_position + face.convert_to_offset();
+            let _ = self // If server is gone, we'll already error out of it on the next frame
+                .networking_handle
+                .outgoing
+                .send(ClientIntent::PlaceBlock { position, block_type });
+        }
+        
+    }
+    
     pub fn process_events(&mut self) -> Result<ClientChunkChanges, ConnectionLost> {
         let mut chunk_changes = ClientChunkChanges {
             loaded_chunks: Vec::new(),

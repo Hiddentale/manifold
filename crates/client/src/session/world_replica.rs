@@ -1,9 +1,10 @@
 use shared::{
     chunk::{Chunk, ChunkLookup},
-    grid::ChunkPos,
+    grid::{world_to_chunk_local, ChunkPos},
 };
 use std::collections::HashMap;
 use std::sync::Arc;
+use glam::DVec3;
 
 /// The client's replica of server-sent chunks
 pub struct WorldReplica {
@@ -20,6 +21,12 @@ impl WorldReplica {
     pub fn unload_chunks(&mut self, positions: &[ChunkPos]) {
         for position in positions {
             self.chunks.remove(position);
+        }
+    }
+    pub fn set_block_at(&mut self, position: DVec3) {
+        let (chunk_pos, _, _, _) = world_to_chunk_local(position);
+        if let Some(chunk) = self.get_chunk_at(&chunk_pos) {
+            let mut_chunk = Arc::make_mut(&mut chunk);
         }
     }
 }
