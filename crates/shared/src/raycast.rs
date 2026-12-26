@@ -10,7 +10,8 @@ pub enum BlockFace {
     PositiveZ,
     NegativeZ,
 }
-
+/// Finds a solid block given a position, look direction and reach of the player. Used for player block placement/removal.
+/// Implements the DDA algorithm from http://www.cse.yorku.ca/~amana/research/grid.pdf
 pub fn find_first_solid_block(camera_position: Vec3, look_direction: Vec3, reach: f32, world: &impl ChunkLookup) -> Option<(IVec3, BlockFace)> {
     let mut voxel = camera_position.floor().as_ivec3();
     if world.block_solid_at(voxel.x, voxel.y, voxel.z) {
