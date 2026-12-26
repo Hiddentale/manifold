@@ -17,34 +17,31 @@ pub fn find_first_solid_block(camera_position: Vec3, look_direction: Vec3, reach
         return None;
     }
     let look_direction = look_direction.normalize();
-    let mut t_max_x = compute_time_to_voxel_border(camera_position.x, look_direction.x);
-    let mut t_max_y = compute_time_to_voxel_border(camera_position.y, look_direction.y);
-    let mut t_max_z = compute_time_to_voxel_border(camera_position.z, look_direction.z);
+    let mut t_max = Vec3::new(
+        compute_time_to_voxel_border(camera_position.x, look_direction.x),
+        compute_time_to_voxel_border(camera_position.y, look_direction.y),
+        compute_time_to_voxel_border(camera_position.z, look_direction.z),
+    );
+    let t_delta = 1.0 / look_direction.abs();
+    let step = look_direction.signum().as_ivec3();
 
-    let t_delta_x = 1.0 / look_direction.x.abs();
-    let t_delta_y = 1.0 / look_direction.y.abs();
-    let t_delta_z = 1.0 / look_direction.z.abs();
+    let x_face = if step.x > 0 { BlockFace::NegativeX } else { BlockFace::PositiveX };
+    let y_face = if step.y > 0 { BlockFace::NegativeY } else { BlockFace::PositiveY };
+    let z_face = if step.z > 0 { BlockFace::NegativeZ } else { BlockFace::PositiveZ };
 
-    let x_step = look_direction.x.signum() as i32;
-    let x_face = if x_step > 0 { BlockFace::NegativeX } else { BlockFace::PositiveX };
-    let y_step = look_direction.y.signum() as i32;
-    let y_face = if y_step > 0 { BlockFace::NegativeY } else { BlockFace::PositiveY };
-    let z_step = look_direction.z.signum() as i32;
-    let z_face = if z_step > 0 { BlockFace::NegativeZ } else { BlockFace::PositiveZ };
-
-    while t_max_x < reach || t_max_y < reach || t_max_z < reach {
+    while t_max.x < reach || t_max.y < reach || t_max.z < reach {
         let last_face_traversed;
-        if t_max_x <= t_max_y && t_max_x <= t_max_z {
-            t_max_x += t_delta_x;
-            voxel.x += x_step;
+        if t_max.x <= t_max.y && t_max.x <= t_max.z {
+            t_max.x += t_delta.x;
+            voxel.x += step.x;
             last_face_traversed = x_face;
-        } else if t_max_y <= t_max_x && t_max_y <= t_max_z {
-            t_max_y += t_delta_y;
-            voxel.y += y_step;
+        } else if t_max.y <= t_max.x && t_max.y <= t_max.z {
+            t_max.y += t_delta.y;
+            voxel.y += step.y;
             last_face_traversed = y_face;
         } else {
-            t_max_z += t_delta_z;
-            voxel.z += z_step;
+            t_max.z += t_delta.z;
+            voxel.z += step.z;
             last_face_traversed = z_face;
         }
         if world.block_solid_at(voxel.x, voxel.y, voxel.z) {
