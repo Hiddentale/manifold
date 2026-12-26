@@ -2,8 +2,9 @@ use super::player::LocalPlayer;
 use super::world_replica::WorldReplica;
 use crate::session::chunk_changes::ClientChunkChanges;
 use glam::Vec3;
-use shared::protocol::{ClientIntent, ServerEvent};
+use shared::grid::world_to_chunk_local;
 use shared::block::BlockType;
+use shared::protocol::{ClientIntent, ServerEvent};
 use shared::raycast::find_first_solid_block;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 const MAX_EVENTS_PER_FRAME: u32 = 10000;
@@ -22,7 +23,7 @@ pub struct Session {
     pub physics_accumulator: f32,
     pub world_replica: WorldReplica,
     pub networking_handle: NetworkingHandle,
-    pub chunk_changes: ClientChunkChanges,
+    chunk_changes: ClientChunkChanges,
     last_sent_position: Option<Vec3>,
 }
 
@@ -36,7 +37,7 @@ impl Session {
                 outgoing: sender,
                 incoming: receiver,
             },
-            chunk_changes: ClientChunkChanges { loaded_chunks: Vec::new(), unloaded_chunks: Vec::new() },
+            chunk_changes: ClientChunkChanges::default(),
             last_sent_position: None,
         }
     }
@@ -56,15 +57,18 @@ impl Session {
         self.last_sent_position = Some(position);
     }
 
-    
     pub fn place_targeted_block(&mut self, block_type: BlockType, progress_from_previous_to_current_tick: f32) {
         let camera_position = self.local_player.camera_position(progress_from_previous_to_current_tick);
         let look_direction = self.local_player.body.forward;
         let reach = self.local_player.body.reach;
         let world = &mut self.world_replica;
         if let Some((block_position, face)) = find_first_solid_block(camera_position, look_direction, reach, world) {
+            let player_coordinates = world_to_chunk_local(self.local_player.body.world_position().as_dvec3());
+            if world
             let position = block_position + face.convert_to_offset();
-            let chunk_pos = world.set_block_at(position, block_type).expect("ChunkPos should exist");
+            let Some(chunk_pos) = world.set_block_at(position, block_type) else {
+                return;
+            };
             let _ = self // If server is gone, we'll already error out of it on the next frame
                 .networking_handle
                 .outgoing
@@ -72,21 +76,17 @@ impl Session {
             self.chunk_changes.loaded_chunks.push(chunk_pos);
         }
     }
-    
+
     pub fn process_events(&mut self) -> Result<ClientChunkChanges, ConnectionLost> {
-        let mut chunk_changes = ClientChunkChanges {
-            loaded_chunks: Vec::new(),
-            unloaded_chunks: Vec::new(),
-        };
         for _ in 0..MAX_EVENTS_PER_FRAME {
             match self.networking_handle.incoming.try_recv() {
                 Ok(ServerEvent::ChunkLoaded { position, chunk }) => {
-                    chunk_changes.loaded_chunks.push(position);
+                    self.chunk_changes.loaded_chunks.push(position);
                     self.world_replica.load_chunk(position, chunk);
                 }
                 Ok(ServerEvent::ChunksUnloaded { positions }) => {
                     self.world_replica.unload_chunks(&positions);
-                    chunk_changes.unloaded_chunks.extend(positions);
+                    self.chunk_changes.unloaded_chunks.extend(positions);
                 }
                 Ok(ServerEvent::MovePlayer { position }) => {
                     self.local_player.teleport_to(position);
@@ -95,7 +95,7 @@ impl Session {
                 Err(TryRecvError::Disconnected) => return Err(ConnectionLost),
             }
         }
-        Ok(chunk_changes)
+        Ok(std::mem::take(&mut self.chunk_changes))
     }
 }
 

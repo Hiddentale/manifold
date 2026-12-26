@@ -1,8 +1,8 @@
+use super::block::BlockType;
 use super::{chunk::Chunk, grid::ChunkPos};
-use glam::{IVec3,Vec3};
+use glam::{IVec3, Vec3};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
-use super::block::BlockType;
 
 pub enum ClientIntent {
     MovePlayer { position: Vec3 },

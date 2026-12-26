@@ -1,11 +1,11 @@
+use glam::IVec3;
 use shared::{
-    chunk::{Chunk, ChunkLookup},
     block::BlockType,
+    chunk::{Chunk, ChunkLookup},
     grid::{world_to_chunk_local, ChunkPos},
 };
 use std::collections::HashMap;
 use std::sync::Arc;
-use glam::IVec3;
 
 /// The client's replica of server-sent chunks
 pub struct WorldReplica {
