@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 
 const CONTACT_TOLERANCE: f32 = 1e-3;
 pub const STANDING_HEIGHT: f32 = 1.8;
+const REACH: f32 = 4.5;
 pub const CROUCHING_HEIGHT: f32 = 1.5;
 
 /// Keeps pitch just short of ±90° so forward/right never go parallel to WORLD_UP.
@@ -15,6 +16,7 @@ pub struct Body {
     pub y: f32,
     pub z: f32,
     pub height: f32,
+    pub reach: f32,
     pub half_width: f32,
     pub forward: Vec3,
     pub right: Vec3,
@@ -30,6 +32,7 @@ impl Body {
             y: 90.0,
             z: 0.0,
             height: STANDING_HEIGHT,
+            reach: REACH,
             half_width: 0.3,
             forward: Vec3::ZERO,
             right: Vec3::ZERO,
