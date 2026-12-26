@@ -51,7 +51,7 @@ pub trait ChunkLookup {
         if let Some(chunk) = self.get_chunk_at(&chunk_pos) {
             chunk.get_block_at(x, y, z).is_solid()
         } else {
-            true
+            false
         }
     }
 }

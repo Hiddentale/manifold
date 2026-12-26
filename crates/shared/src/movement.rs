@@ -11,7 +11,6 @@ mod sneak;
 mod sprint;
 mod state;
 mod walking;
-
 pub use input::MovementInput;
 pub use sprint::SPRINT_MULTIPLIER;
 pub use state::MovementState;
