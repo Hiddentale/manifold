@@ -151,10 +151,10 @@ void main() {
         visibility[chunk_idx] = 0u;
         return;
     }
-    if (phase == 2u && !occlusion_visible(chunk.aabb_min, chunk.aabb_max)) {
-        visibility[chunk_idx] = 0u;
-        return;
-    }
+    //if (phase == 2u && !occlusion_visible(chunk.aabb_min, chunk.aabb_max)) {
+     //   visibility[chunk_idx] = 0u;
+    //    return;
+        //}
 
     visibility[chunk_idx] = 1u;
     uint slot = atomicAdd(group_count_x, 1u);

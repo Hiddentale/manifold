@@ -107,6 +107,10 @@ pub const BLOCK_TEXTURES: &[BlockTexture; BLOCKS.len()] = &[
         block_type: BlockType::Gravel,
         faces: BlockFaces::uniform(Texture::Gravel),
     },
+    BlockTexture {
+        block_type: BlockType::Error,
+        faces: BlockFaces::uniform(Texture::Error),
+    },
 ];
 
 const _: () = {

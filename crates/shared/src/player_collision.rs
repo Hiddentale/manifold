@@ -1,9 +1,10 @@
 use super::chunk::ChunkLookup;
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 use std::ops::RangeInclusive;
 
 const CONTACT_TOLERANCE: f32 = 1e-3;
 pub const STANDING_HEIGHT: f32 = 1.8;
+const REACH: f32 = 4.5;
 pub const CROUCHING_HEIGHT: f32 = 1.5;
 
 /// Keeps pitch just short of ±90° so forward/right never go parallel to WORLD_UP.
@@ -15,6 +16,7 @@ pub struct Body {
     pub y: f32,
     pub z: f32,
     pub height: f32,
+    pub reach: f32,
     pub half_width: f32,
     pub forward: Vec3,
     pub right: Vec3,
@@ -30,6 +32,7 @@ impl Body {
             y: 90.0,
             z: 0.0,
             height: STANDING_HEIGHT,
+            reach: REACH,
             half_width: 0.3,
             forward: Vec3::ZERO,
             right: Vec3::ZERO,
@@ -81,6 +84,18 @@ impl Body {
             layer -= 1;
         }
         distance
+    }
+
+    pub fn block_overlaps_body(&self, block_position: IVec3) -> bool {
+        let block_position = block_position.as_vec3();
+        let player_body_max = self.compute_box_max();
+        let player_body_min = self.compute_box_min();
+        player_body_min.x + CONTACT_TOLERANCE < block_position.x + 1.0
+            && block_position.x < player_body_max.x - CONTACT_TOLERANCE
+            && player_body_min.y + CONTACT_TOLERANCE < block_position.y + 1.0
+            && block_position.y < player_body_max.y - CONTACT_TOLERANCE
+            && player_body_min.z + CONTACT_TOLERANCE < block_position.z + 1.0
+            && block_position.z < player_body_max.z - CONTACT_TOLERANCE
     }
 
     fn is_layer_solid(&self, axis: Axis, layer: i32, world: &impl ChunkLookup) -> bool {

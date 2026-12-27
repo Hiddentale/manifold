@@ -10,6 +10,7 @@ pub enum BlockType {
     Sand = 5,
     Snow = 6,
     Gravel = 7,
+    Error = 8,
 }
 
 impl BlockType {
@@ -55,7 +56,7 @@ pub struct BlockProperties {
 }
 
 /// A list of all possible blocks
-pub const BLOCKS: [BlockProperties; 8] = [
+pub const BLOCKS: [BlockProperties; 9] = [
     BlockProperties {
         block_type: BlockType::Air,
         opaque: false,
@@ -120,6 +121,14 @@ pub const BLOCKS: [BlockProperties; 8] = [
         light_emission: 0,
         can_fall: true,
     },
+    BlockProperties {
+        block_type: BlockType::Error,
+        opaque: true,
+        solid: true,
+        hardness: 0,
+        light_emission: 0,
+        can_fall: false,
+    },
 ];
 
 const _: () = {
@@ -147,6 +156,7 @@ mod tests {
         assert_eq!(BlockType::Sand as u8, 5);
         assert_eq!(BlockType::Snow as u8, 6);
         assert_eq!(BlockType::Gravel as u8, 7);
+        assert_eq!(BlockType::Error as u8, 8);
     }
 
     #[test]

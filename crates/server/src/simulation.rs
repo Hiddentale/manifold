@@ -200,7 +200,7 @@ fn process_intents(player_info: &mut PlayerInfo) -> TickOutcome {
                 // Send ServerEvent with denied
                 //}
             }
-            Ok(ClientIntent::PlaceBlock { position: _ }) => {
+            Ok(ClientIntent::PlaceBlock { position: _, block_type: _ }) => {
                 // if place block is illegal {
                 // Send ServerEvent with denied
                 //}

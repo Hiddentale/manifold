@@ -48,11 +48,12 @@ cargo run --release
 | Key | Action |
 |-----|--------|
 | WASD | Move |
+| Right Click | Place debug block |
 | Mouse | Look |
 | Space | Jump |
 | Left Ctrl/ Double tap W | Sprint |
 | Shift | Sneak |
-| F | Toggle fly mode|
+| F | Toggle fly mode |
 | Double tap Space | Fly |
 | Space / Shift | Fly up / down |
 | Esc | Exit to main menu |

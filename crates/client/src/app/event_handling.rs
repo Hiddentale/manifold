@@ -8,6 +8,7 @@ use crate::{
     render::graphical_core::{camera::Camera, visibility::compute_and_apply_pool_changes, vulkan_object::VulkanApplication},
     session::{client_session::ConnectionLost, hud::FpsCounter},
 };
+use shared::block::BlockType;
 use shared::TICK_RATE;
 use std::time::Instant;
 use winit::{
@@ -86,6 +87,9 @@ pub fn update_game_frame(application: &mut ClientApplication) {
                 application.input.apply_camera_rotation(&mut session.local_player);
                 update_physics(session, &mut application.input, delta_time);
                 let progress_from_previous_to_current_tick = session.physics_accumulator / TICK_LENGTH;
+                if application.input.take_right_click() {
+                    session.place_targeted_block(BlockType::Error, progress_from_previous_to_current_tick);
+                }
                 application
                     .camera
                     .sync_from_player(&session.local_player, progress_from_previous_to_current_tick);

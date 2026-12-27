@@ -1,6 +1,8 @@
+use glam::IVec3;
 use shared::{
+    block::BlockType,
     chunk::{Chunk, ChunkLookup},
-    grid::ChunkPos,
+    grid::{world_to_chunk_local, ChunkPos},
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,6 +23,14 @@ impl WorldReplica {
         for position in positions {
             self.chunks.remove(position);
         }
+    }
+    pub fn set_block_at(&mut self, position: IVec3, block_type: BlockType) -> Option<ChunkPos> {
+        let (chunk_pos, local_x, local_y, local_z) = world_to_chunk_local(position.as_dvec3());
+        if let Some(chunk) = self.chunks.get_mut(&chunk_pos) {
+            Arc::make_mut(chunk).set_block_at(local_x, local_y, local_z, block_type);
+            return Some(chunk_pos);
+        }
+        None
     }
 }
 

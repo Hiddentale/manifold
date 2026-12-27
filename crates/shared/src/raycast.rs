@@ -10,6 +10,19 @@ pub enum BlockFace {
     PositiveZ,
     NegativeZ,
 }
+
+impl BlockFace {
+    pub fn convert_to_offset(&self) -> IVec3 {
+        match self {
+            Self::PositiveX => IVec3::new(1, 0, 0),
+            Self::NegativeX => IVec3::new(-1, 0, 0),
+            Self::PositiveY => IVec3::new(0, 1, 0),
+            Self::NegativeY => IVec3::new(0, -1, 0),
+            Self::PositiveZ => IVec3::new(0, 0, 1),
+            Self::NegativeZ => IVec3::new(0, 0, -1),
+        }
+    }
+}
 /// Finds a solid block given a position, look direction and reach of the player. Used for player block placement/removal.
 /// Implements the DDA algorithm from http://www.cse.yorku.ca/~amana/research/grid.pdf
 pub fn find_first_solid_block(camera_position: Vec3, look_direction: Vec3, reach: f32, world: &impl ChunkLookup) -> Option<(IVec3, BlockFace)> {
