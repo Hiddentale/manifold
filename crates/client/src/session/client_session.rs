@@ -2,7 +2,6 @@ use super::player::LocalPlayer;
 use super::world_replica::WorldReplica;
 use crate::session::chunk_changes::ClientChunkChanges;
 use glam::Vec3;
-use shared::grid::world_to_chunk_local;
 use shared::block::BlockType;
 use shared::protocol::{ClientIntent, ServerEvent};
 use shared::raycast::find_first_solid_block;
@@ -63,12 +62,13 @@ impl Session {
         let reach = self.local_player.body.reach;
         let world = &mut self.world_replica;
         if let Some((block_position, face)) = find_first_solid_block(camera_position, look_direction, reach, world) {
-            let player_coordinates = world_to_chunk_local(self.local_player.body.world_position().as_dvec3());
-            if world
             let position = block_position + face.convert_to_offset();
             let Some(chunk_pos) = world.set_block_at(position, block_type) else {
                 return;
             };
+            if self.local_player.body.block_overlaps_body(position) {
+                return;
+            }
             let _ = self // If server is gone, we'll already error out of it on the next frame
                 .networking_handle
                 .outgoing

@@ -1,5 +1,5 @@
 use super::chunk::ChunkLookup;
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 use std::ops::RangeInclusive;
 
 const CONTACT_TOLERANCE: f32 = 1e-3;
@@ -84,6 +84,20 @@ impl Body {
             layer -= 1;
         }
         distance
+    }
+
+    pub fn block_overlaps_body(&self, block_position: IVec3) -> bool {
+        let block_position = block_position.as_vec3();
+        let player_body_max = self.compute_box_max();
+        let player_body_min = self.compute_box_min();
+        if player_body_min.x + CONTACT_TOLERANCE < block_position.x + 1.0 && block_position.x < player_body_max.x - CONTACT_TOLERANCE {
+            if player_body_min.y + CONTACT_TOLERANCE < block_position.y + 1.0 && block_position.y < player_body_max.y - CONTACT_TOLERANCE {
+                if player_body_min.z + CONTACT_TOLERANCE < block_position.z + 1.0 && block_position.z < player_body_max.z - CONTACT_TOLERANCE {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn is_layer_solid(&self, axis: Axis, layer: i32, world: &impl ChunkLookup) -> bool {
