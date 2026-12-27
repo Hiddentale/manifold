@@ -1,8 +1,8 @@
 mod common;
 
 use common::{create_standing_body, TestWorld, FLOOR_TOP, HEAD_BEAM_FACE, LOW_CEILING_BOTTOM, ROOM_HALF_WIDTH, WALL_FACE_X};
-use shared::player_collision::{Axis, Body};
 use glam::IVec3;
+use shared::player_collision::{Axis, Body};
 
 const DISTANCE_TOLERANCE: f32 = 1e-5;
 const GAP_TO_WALL: f32 = 0.7;
@@ -120,50 +120,49 @@ fn sliding_along_flush_wall_is_not_caught_by_wall() {
 #[test]
 fn block_at_feet_overlaps_body() {
     let body = create_standing_body();
-    let block_pos = IVec3::new(0,0,0);
+    let block_pos = IVec3::new(0, 0, 0);
     assert!(body.block_overlaps_body(block_pos))
 }
 
 #[test]
 fn block_at_head_overlaps_body() {
     let body = create_standing_body();
-    let block_pos = IVec3::new(0,1,0);
+    let block_pos = IVec3::new(0, 1, 0);
     assert!(body.block_overlaps_body(block_pos))
 }
-
 
 #[test]
 fn ground_block_does_not_overlap_body() {
     let body = create_standing_body();
-    let block_pos = IVec3::new(0,-1,0);
+    let block_pos = IVec3::new(0, -1, 0);
     assert!(!body.block_overlaps_body(block_pos))
 }
 
 #[test]
 fn block_above_head_does_not_overlap_body() {
     let body = create_standing_body();
-    let block_pos = IVec3::new(0,2,0);
+    let block_pos = IVec3::new(0, 2, 0);
     assert!(!body.block_overlaps_body(block_pos))
 }
 
 #[test]
 fn neighboring_block_does_not_overlap_body() {
     let body = create_standing_body();
-    let block_pos = IVec3::new(1,0,0);
+    let block_pos = IVec3::new(1, 0, 0);
     assert!(!body.block_overlaps_body(block_pos))
 }
 
 #[test]
 fn standing_on_edge_overlaps_lower_block() {
     let body = create_body_next_to_world_center();
-    let block_pos = IVec3::new(0,0,0);
+    let block_pos = IVec3::new(0, 0, 0);
     assert!(body.block_overlaps_body(block_pos))
 }
 
 #[test]
 fn standing_on_edge_overlaps_upper_block() {
     let body = create_body_next_to_world_center();
-    let block_pos = IVec3::new(1,0,0);
+    let block_pos = IVec3::new(1, 0, 0);
     assert!(body.block_overlaps_body(block_pos))
 }
 
@@ -173,6 +172,6 @@ fn sinking_within_tolerance_does_not_overlap_ground() {
     body.x = 0.5;
     body.y = -0.0005;
     body.z = 0.5;
-    let block_pos = IVec3::new(0,-1,0);
+    let block_pos = IVec3::new(0, -1, 0);
     assert!(!body.block_overlaps_body(block_pos))
 }

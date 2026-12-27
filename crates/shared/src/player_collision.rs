@@ -90,14 +90,12 @@ impl Body {
         let block_position = block_position.as_vec3();
         let player_body_max = self.compute_box_max();
         let player_body_min = self.compute_box_min();
-        if player_body_min.x + CONTACT_TOLERANCE < block_position.x + 1.0 && block_position.x < player_body_max.x - CONTACT_TOLERANCE {
-            if player_body_min.y + CONTACT_TOLERANCE < block_position.y + 1.0 && block_position.y < player_body_max.y - CONTACT_TOLERANCE {
-                if player_body_min.z + CONTACT_TOLERANCE < block_position.z + 1.0 && block_position.z < player_body_max.z - CONTACT_TOLERANCE {
-                    return true;
-                }
-            }
-        }
-        false
+        player_body_min.x + CONTACT_TOLERANCE < block_position.x + 1.0
+            && block_position.x < player_body_max.x - CONTACT_TOLERANCE
+            && player_body_min.y + CONTACT_TOLERANCE < block_position.y + 1.0
+            && block_position.y < player_body_max.y - CONTACT_TOLERANCE
+            && player_body_min.z + CONTACT_TOLERANCE < block_position.z + 1.0
+            && block_position.z < player_body_max.z - CONTACT_TOLERANCE
     }
 
     fn is_layer_solid(&self, axis: Axis, layer: i32, world: &impl ChunkLookup) -> bool {
