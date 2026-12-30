@@ -1,4 +1,5 @@
 use super::{memory::find_memory_type, vulkan_object::VulkanApplicationData};
+use super::buffers::allocate_and_fill_buffer;
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -131,6 +132,38 @@ fn generate_font_bitmap() -> Vec<u8> {
     }
     pixels
 }
+
+// pub unsafe fn create_font_atlas_2(device: &Device,
+// instance: &Instance,
+// data: &mut VulkanApplicationData,) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)>{
+//     let pixels = generate_font_bitmap();
+//     let buffer_size_in_bytes = pixels.len() as u64;
+//     let (buffer, memory) = allocate_and_fill_buffer(&pixels, buffer_size_in_bytes, vk::BufferUsageFlags::TRANSFER_SRC, device, instance, data, super::host_visible_coherent())?;
+//     let image_info = vk::ImageCreateInfo::builder()
+//         .image_type(vk::ImageType::_2D)
+//         .format(vk::Format::R8_UNORM)
+//         .extent(vk::Extent3D {
+//             width: ATLAS_W,
+//             height: ATLAS_H,
+//             depth: 1,
+//         })
+//         .mip_levels(1)
+//         .array_layers(1)
+//         .samples(vk::SampleCountFlags::_1)
+//         .tiling(vk::ImageTiling::LINEAR)
+//         .usage(vk::ImageUsageFlags::SAMPLED)
+//         .sharing_mode(vk::SharingMode::EXCLUSIVE)
+//         .initial_layout(vk::ImageLayout::PREINITIALIZED);
+//     let image = device.create_image(&image_info, None)?;
+//     let mem_reqs = device.get_image_memory_requirements(image);
+//     let mem_props = instance.get_physical_device_memory_properties(data.physical_device);
+//     let mem_type = find_memory_type(&mem_props, mem_reqs.memory_type_bits, super::host_visible_coherent())?;
+//     let alloc_info = vk::MemoryAllocateInfo::builder()
+//         .allocation_size(mem_reqs.size)
+//         .memory_type_index(mem_type);
+//     let memory = device.allocate_memory(&alloc_info, None)?;
+//     device.bind_image_memory(image, memory, 0)?;
+// }
 
 pub unsafe fn create_font_atlas(
     device: &Device,

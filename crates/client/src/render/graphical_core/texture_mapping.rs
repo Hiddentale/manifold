@@ -1,8 +1,8 @@
 use super::texture_data::TEXTURES;
-use super::{buffers::allocate_and_fill_buffer, memory::find_memory_type, vulkan_object::VulkanApplicationData};
+use super::images::{transfer_array_image, allocate_and_bind_image, MipMapInfo};
+use super::{buffers::allocate_and_fill_buffer, vulkan_object::VulkanApplicationData};
 use png::{Decoder, Transformations};
 use std::io::Cursor;
-use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
 const TEXTURE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
@@ -21,6 +21,7 @@ const MIP_LEVELS: u32 = {
     levels
 };
 
+
 /// Loads all block textures into a 2D array image (one layer per material).
 pub fn create_texture_image(
     device: &Device,
@@ -28,10 +29,12 @@ pub fn create_texture_image(
     data: &mut VulkanApplicationData,
 ) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
     let layer_count = TEXTURES.len() as u32;
+    let texture_width = 16;
+    let texture_height = 16;
     let mut all_textures_in_bytes = Vec::new();
 
     for (index, texture) in TEXTURES.iter().enumerate() {
-        let mut pixel_bytes = decode_texture(index, texture.1)?;
+        let mut pixel_bytes = decode_texture(index, texture.1, texture_width, texture_height)?;
         all_textures_in_bytes.append(&mut pixel_bytes);
     }
 
@@ -48,8 +51,13 @@ pub fn create_texture_image(
     };
 
     let image = create_array_image(device, layer_count)?;
-    let device_memory = allocate_and_bind_image_memory(device, image, instance, data)?;
-    transfer_array_image(device, image, layer_count, staging_buffer, data)?;
+    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
+    let mip_map_info = MipMapInfo {
+        mip_levels: MIP_LEVELS,
+        texture_resolution: TEXTURE_RESOLUTION,
+        bytes_per_pixel: BYTES_PER_PIXEL,
+    };
+    transfer_array_image(device, image, layer_count, staging_buffer, data, Some(mip_map_info))?;
     let image_view = create_array_image_view(device, image, layer_count)?;
     let sampler = create_sampler(device)?;
 
@@ -61,18 +69,18 @@ pub fn create_texture_image(
     Ok((image, device_memory, image_view, sampler))
 }
 
-fn decode_texture(index: usize, png_bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
+fn decode_texture(index: usize, png_bytes: &[u8], texture_width: u32, texture_height: u32) -> anyhow::Result<Vec<u8>> {
     let mut decoder = Decoder::new(Cursor::new(png_bytes));
     let transformations = Transformations::normalize_to_color8() | Transformations::ALPHA;
     decoder.set_transformations(transformations);
     let mut reader = decoder.read_info()?;
     let mut pixel_bytes = vec![0; reader.output_buffer_size().expect("Couldn't fit image in memory")];
     let output_info = reader.next_frame(&mut pixel_bytes)?;
-    if output_info.width == 16 && output_info.height == 16 {
+    if output_info.width == texture_width && output_info.height == texture_height {
         Ok(pixel_bytes)
     } else {
         panic!(
-            "Texture at index {:?} is of a wrong size, needs to be {TEXTURE_RESOLUTION} x {TEXTURE_RESOLUTION}",
+            "Texture at index {:?} is of a wrong size, needs to be {texture_width} x {texture_height}",
             index
         )
     }
@@ -96,219 +104,6 @@ fn create_array_image(device: &Device, layer_count: u32) -> anyhow::Result<vk::I
         .initial_layout(vk::ImageLayout::UNDEFINED);
 
     Ok(unsafe { device.create_image(&info, None)? })
-}
-
-fn allocate_and_bind_image_memory(
-    device: &Device,
-    image: vk::Image,
-    instance: &Instance,
-    data: &mut VulkanApplicationData,
-) -> anyhow::Result<vk::DeviceMemory> {
-    let requirements = unsafe { device.get_image_memory_requirements(image) };
-    let properties = unsafe { instance.get_physical_device_memory_properties(data.physical_device) };
-    let type_index = find_memory_type(&properties, requirements.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
-
-    let alloc_info = vk::MemoryAllocateInfo::builder()
-        .allocation_size(requirements.size)
-        .memory_type_index(type_index);
-
-    let memory = unsafe { device.allocate_memory(&alloc_info, None)? };
-    unsafe { device.bind_image_memory(image, memory, 0)? };
-    Ok(memory)
-}
-
-fn transfer_array_image(
-    device: &Device,
-    image: vk::Image,
-    layer_count: u32,
-    staging_buffer: vk::Buffer,
-    data: &mut VulkanApplicationData,
-) -> anyhow::Result<()> {
-    let alloc_info = vk::CommandBufferAllocateInfo::builder()
-        .command_buffer_count(1)
-        .command_pool(data.command_pool)
-        .level(vk::CommandBufferLevel::PRIMARY);
-
-    let cmd = unsafe { device.allocate_command_buffers(&alloc_info)? }[0];
-    unsafe {
-        device.begin_command_buffer(
-            cmd,
-            &vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-        )?;
-
-        // Transition ALL mip levels: UNDEFINED -> TRANSFER_DST
-        transition_mip_layout(
-            device,
-            cmd,
-            image,
-            vk::ImageLayout::UNDEFINED,
-            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            vk::AccessFlags::empty(),
-            vk::AccessFlags::TRANSFER_WRITE,
-            vk::PipelineStageFlags::TOP_OF_PIPE,
-            vk::PipelineStageFlags::TRANSFER,
-            0,
-            MIP_LEVELS,
-            layer_count,
-        );
-
-        // Copy each layer's mip 0 from staging buffer.
-        let layer_size = (TEXTURE_RESOLUTION * TEXTURE_RESOLUTION * BYTES_PER_PIXEL) as u64;
-        let regions: Vec<vk::BufferImageCopy> = (0..layer_count)
-            .map(|layer| {
-                let subresource = *vk::ImageSubresourceLayers::builder()
-                    .aspect_mask(vk::ImageAspectFlags::COLOR)
-                    .mip_level(0)
-                    .base_array_layer(layer)
-                    .layer_count(1);
-
-                *vk::BufferImageCopy::builder()
-                    .buffer_offset(layer as u64 * layer_size)
-                    .image_subresource(subresource)
-                    .image_extent(*vk::Extent3D::builder().width(TEXTURE_RESOLUTION).height(TEXTURE_RESOLUTION).depth(1))
-            })
-            .collect();
-
-        device.cmd_copy_buffer_to_image(cmd, staging_buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &regions);
-
-        // Generate mip chain via repeated blit. Each iteration reads from
-        // level N (TRANSFER_SRC) and writes to level N+1 (TRANSFER_DST).
-        let mut mip_w = TEXTURE_RESOLUTION as i32;
-        let mut mip_h = TEXTURE_RESOLUTION as i32;
-        for level in 1..MIP_LEVELS {
-            transition_mip_layout(
-                device,
-                cmd,
-                image,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                vk::AccessFlags::TRANSFER_WRITE,
-                vk::AccessFlags::TRANSFER_READ,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::TRANSFER,
-                level - 1,
-                1,
-                layer_count,
-            );
-
-            let next_w = (mip_w / 2).max(1);
-            let next_h = (mip_h / 2).max(1);
-            let blit = *vk::ImageBlit::builder()
-                .src_subresource(
-                    *vk::ImageSubresourceLayers::builder()
-                        .aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .mip_level(level - 1)
-                        .layer_count(layer_count),
-                )
-                .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: mip_w, y: mip_h, z: 1 }])
-                .dst_subresource(
-                    *vk::ImageSubresourceLayers::builder()
-                        .aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .mip_level(level)
-                        .layer_count(layer_count),
-                )
-                .dst_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: next_w, y: next_h, z: 1 }]);
-            device.cmd_blit_image(
-                cmd,
-                image,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                image,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                &[blit],
-                vk::Filter::LINEAR,
-            );
-
-            mip_w = next_w;
-            mip_h = next_h;
-        }
-
-        transition_mip_layout(
-            device,
-            cmd,
-            image,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            vk::AccessFlags::TRANSFER_READ,
-            vk::AccessFlags::SHADER_READ,
-            vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::FRAGMENT_SHADER,
-            0,
-            MIP_LEVELS - 1,
-            layer_count,
-        );
-        transition_mip_layout(
-            device,
-            cmd,
-            image,
-            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            vk::AccessFlags::TRANSFER_WRITE,
-            vk::AccessFlags::SHADER_READ,
-            vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::FRAGMENT_SHADER,
-            MIP_LEVELS - 1,
-            1,
-            layer_count,
-        );
-
-        device.end_command_buffer(cmd)?;
-    }
-
-    let command_buffers = [cmd];
-    let submit_info = vk::SubmitInfo::builder()
-        .command_buffers(&command_buffers)
-        .wait_semaphores(&[])
-        .signal_semaphores(&[])
-        .wait_dst_stage_mask(&[]);
-
-    unsafe {
-        device.queue_submit(data.graphics_queue, &[*submit_info], vk::Fence::null())?;
-        device.queue_wait_idle(data.graphics_queue)?;
-        device.free_command_buffers(data.command_pool, &[cmd]);
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-unsafe fn transition_mip_layout(
-    device: &Device,
-    cmd: vk::CommandBuffer,
-    image: vk::Image,
-    old_layout: vk::ImageLayout,
-    new_layout: vk::ImageLayout,
-    src_access: vk::AccessFlags,
-    dst_access: vk::AccessFlags,
-    src_stage: vk::PipelineStageFlags,
-    dst_stage: vk::PipelineStageFlags,
-    base_mip_level: u32,
-    level_count: u32,
-    layer_count: u32,
-) {
-    let subresource_range = *vk::ImageSubresourceRange::builder()
-        .aspect_mask(vk::ImageAspectFlags::COLOR)
-        .base_mip_level(base_mip_level)
-        .level_count(level_count)
-        .layer_count(layer_count);
-
-    let barrier = vk::ImageMemoryBarrier::builder()
-        .src_access_mask(src_access)
-        .dst_access_mask(dst_access)
-        .old_layout(old_layout)
-        .new_layout(new_layout)
-        .image(image)
-        .subresource_range(subresource_range)
-        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED);
-
-    device.cmd_pipeline_barrier(
-        cmd,
-        src_stage,
-        dst_stage,
-        vk::DependencyFlags::empty(),
-        &[] as &[vk::MemoryBarrier],
-        &[] as &[vk::BufferMemoryBarrier],
-        &[*barrier],
-    );
 }
 
 fn create_array_image_view(device: &Device, image: vk::Image, layer_count: u32) -> anyhow::Result<vk::ImageView> {

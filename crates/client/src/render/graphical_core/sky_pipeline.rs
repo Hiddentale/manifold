@@ -5,7 +5,9 @@ use vulkan_rust::{vk, Device};
 
 /// Creates the sky pipeline: fullscreen triangle, no vertex input, no depth write.
 pub unsafe fn create_sky_pipeline(device: &Device, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
-    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device)?;
+    let vert_bytes = &include_bytes!("../shaders/sky.vert.spv")[..];
+    let frag_bytes = &include_bytes!("../shaders/sky.frag.spv")[..];
+    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device, vert_bytes, frag_bytes)?;
 
     let vertex_input_state = vk::PipelineVertexInputStateCreateInfo::builder();
     let input_assembly_state = vk::PipelineInputAssemblyStateCreateInfo::builder()

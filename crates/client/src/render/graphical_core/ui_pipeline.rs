@@ -219,7 +219,9 @@ unsafe fn create_pipeline(
     data: &VulkanApplicationData,
     descriptor_set_layout: vk::DescriptorSetLayout,
 ) -> anyhow::Result<(vk::PipelineLayout, vk::Pipeline)> {
-    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device)?;
+    let vert_bytes = &include_bytes!("../shaders/ui.vert.spv")[..];
+    let frag_bytes = &include_bytes!("../shaders/ui.frag.spv")[..];
+    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device, vert_bytes, frag_bytes)?;
     let binding = vk::VertexInputBindingDescription::builder()
         .binding(0)
         .stride(std::mem::size_of::<UiVertex>() as u32)
