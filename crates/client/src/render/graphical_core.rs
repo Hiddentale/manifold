@@ -14,6 +14,7 @@ pub mod pipeline;
 pub mod queue_families;
 pub mod render_pass;
 mod shaders;
+pub mod font;
 pub mod swapchain;
 pub mod texture_data;
 pub mod texture_mapping;
