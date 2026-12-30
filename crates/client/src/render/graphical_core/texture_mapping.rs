@@ -1,12 +1,11 @@
 use super::texture_data::TEXTURES;
-use super::images::{transfer_array_image, allocate_and_bind_image, MipMapInfo};
+use super::images::{transfer_image, allocate_and_bind_image, ImageShape, create_image, create_image_view};
 use super::{buffers::allocate_and_fill_buffer, vulkan_object::VulkanApplicationData};
 use png::{Decoder, Transformations};
 use std::io::Cursor;
 use vulkan_rust::{vk, Device, Instance};
 
 const TEXTURE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
-const BYTES_PER_PIXEL: u32 = 4;
 
 const TEXTURE_RESOLUTION: u32 = 16;
 
@@ -49,16 +48,19 @@ pub fn create_texture_image(
             super::host_visible_coherent(),
         )?
     };
-
-    let image = create_array_image(device, layer_count)?;
-    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
-    let mip_map_info = MipMapInfo {
+    
+    let shape = ImageShape {
+        width: texture_width,
+        height: texture_height,
+        layer_count,
         mip_levels: MIP_LEVELS,
-        texture_resolution: TEXTURE_RESOLUTION,
-        bytes_per_pixel: BYTES_PER_PIXEL,
     };
-    transfer_array_image(device, image, layer_count, staging_buffer, data, Some(mip_map_info))?;
-    let image_view = create_array_image_view(device, image, layer_count)?;
+    let image = create_image(device, layer_count, shape, TEXTURE_FORMAT)?;
+    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
+
+    transfer_image(device, image, staging_buffer, data, shape)?;
+    let view_type = vk::ImageViewType::_2D_ARRAY;
+    let image_view = create_image_view(device, image, layer_count, shape, TEXTURE_FORMAT, view_type)?;
     let sampler = create_sampler(device)?;
 
     unsafe {
@@ -86,42 +88,7 @@ fn decode_texture(index: usize, png_bytes: &[u8], texture_width: u32, texture_he
     }
 }
 
-fn create_array_image(device: &Device, layer_count: u32) -> anyhow::Result<vk::Image> {
-    let info = vk::ImageCreateInfo::builder()
-        .image_type(vk::ImageType::_2D)
-        .format(TEXTURE_FORMAT)
-        .extent(vk::Extent3D {
-            width: TEXTURE_RESOLUTION,
-            height: TEXTURE_RESOLUTION,
-            depth: 1,
-        })
-        .mip_levels(MIP_LEVELS)
-        .array_layers(layer_count)
-        .samples(vk::SampleCountFlags::_1)
-        .tiling(vk::ImageTiling::OPTIMAL)
-        .usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::SAMPLED)
-        .sharing_mode(vk::SharingMode::EXCLUSIVE)
-        .initial_layout(vk::ImageLayout::UNDEFINED);
-
-    Ok(unsafe { device.create_image(&info, None)? })
-}
-
-fn create_array_image_view(device: &Device, image: vk::Image, layer_count: u32) -> anyhow::Result<vk::ImageView> {
-    let subresource_range = *vk::ImageSubresourceRange::builder()
-        .aspect_mask(vk::ImageAspectFlags::COLOR)
-        .level_count(MIP_LEVELS)
-        .layer_count(layer_count);
-
-    let info = vk::ImageViewCreateInfo::builder()
-        .image(image)
-        .format(TEXTURE_FORMAT)
-        .view_type(vk::ImageViewType::_2D_ARRAY)
-        .subresource_range(subresource_range);
-
-    Ok(unsafe { device.create_image_view(&info, None)? })
-}
-
-fn create_sampler(device: &Device) -> anyhow::Result<vk::Sampler> {
+pub fn create_sampler(device: &Device) -> anyhow::Result<vk::Sampler> {
     let info = vk::SamplerCreateInfo::builder()
         .mag_filter(vk::Filter::NEAREST)
         .min_filter(vk::Filter::LINEAR)

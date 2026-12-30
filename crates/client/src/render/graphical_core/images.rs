@@ -63,62 +63,115 @@ unsafe fn transition_mip_layout(
     );
 }
 
-
-pub struct MipMapInfo {
+#[derive(Clone, Copy)]
+pub struct ImageShape {
+    pub width: u32,
+    pub height: u32,
+    pub layer_count: u32,
     pub mip_levels: u32,
-    pub texture_resolution: u32,
-    pub bytes_per_pixel: u32,
 }
 
-unsafe fn handle_mip_transfer(
+pub fn create_image(device: &Device, layer_count: u32, shape: ImageShape, texture_format: vk::Format) -> anyhow::Result<vk::Image> {
+    let info = vk::ImageCreateInfo::builder()
+        .image_type(vk::ImageType::_2D)
+        .format(texture_format)
+        .extent(vk::Extent3D {
+            width: shape.width,
+            height: shape.height,
+            depth: 1,
+        })
+        .mip_levels(shape.mip_levels)
+        .array_layers(layer_count)
+        .samples(vk::SampleCountFlags::_1)
+        .tiling(vk::ImageTiling::OPTIMAL)
+        .usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::SAMPLED)
+        .sharing_mode(vk::SharingMode::EXCLUSIVE)
+        .initial_layout(vk::ImageLayout::UNDEFINED);
+
+    Ok(unsafe { device.create_image(&info, None)? })
+}
+
+pub fn create_image_view(device: &Device, image: vk::Image, layer_count: u32, shape: ImageShape, texture_format: vk::Format, view_type: vk::ImageViewType) -> anyhow::Result<vk::ImageView> {
+    let subresource_range = *vk::ImageSubresourceRange::builder()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .level_count(shape.mip_levels)
+        .layer_count(layer_count);
+
+    let info = vk::ImageViewCreateInfo::builder()
+        .image(image)
+        .format(texture_format)
+        .view_type(view_type)
+        .subresource_range(subresource_range);
+
+    Ok(unsafe { device.create_image_view(&info, None)? })
+}
+
+pub fn transfer_image(
     device: &Device,
     image: vk::Image,
-    layer_count: u32,
     staging_buffer: vk::Buffer,
-    command_buffer: vk::CommandBuffer,
-    info: MipMapInfo,
-) -> anyhow::Result<()>
+    data: &VulkanApplicationData,
+    shape: ImageShape,
+) -> anyhow::Result<()> {
+    unsafe {
+        let command_buffer = begin_one_time_commands(device, data)?;
+        prepare_for_copy(device, command_buffer, image, shape);
+        copy_buffer_to_image(device, command_buffer, staging_buffer, image, shape);
+        generate_mipmaps(device, command_buffer, image, shape);
+        prepare_last_level_for_shader(device, command_buffer, image, shape);
+        submit_and_wait(device, command_buffer, data)
+    }
+}
 
-{
+unsafe fn begin_one_time_commands(device: &Device, data: &VulkanApplicationData) -> anyhow::Result<vk::CommandBuffer> {
+    let alloc_info = vk::CommandBufferAllocateInfo::builder()
+           .command_buffer_count(1)
+           .command_pool(data.command_pool)
+           .level(vk::CommandBufferLevel::PRIMARY);
+       let command_buffer = device.allocate_command_buffers(&alloc_info)?[0];
+   
+       let begin_info = vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+       device.begin_command_buffer(command_buffer, &begin_info)?;
+       Ok(command_buffer)
+}
+
+unsafe fn prepare_for_copy(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape) {
     transition_mip_layout(
-        device,
-        command_buffer, 
-        image,
-        vk::ImageLayout::UNDEFINED,
-        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-        vk::AccessFlags::empty(),
-        vk::AccessFlags::TRANSFER_WRITE,
-        vk::PipelineStageFlags::TOP_OF_PIPE,
-        vk::PipelineStageFlags::TRANSFER,
-        0,
-        info.mip_levels,
-        layer_count,
-    );
+            device,
+            command_buffer,
+            image,
+            vk::ImageLayout::UNDEFINED,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            vk::AccessFlags::empty(),
+            vk::AccessFlags::TRANSFER_WRITE,
+            vk::PipelineStageFlags::TOP_OF_PIPE,
+            vk::PipelineStageFlags::TRANSFER,
+            0,
+            shape.mip_levels,
+            shape.layer_count,
+        );
+}
 
-    // Copy each layer's mip 0 from staging buffer.
-    let layer_size = (info.texture_resolution * info.texture_resolution * info.bytes_per_pixel) as u64;
-    let regions: Vec<vk::BufferImageCopy> = (0..layer_count)
-        .map(|layer| {
-            let subresource = *vk::ImageSubresourceLayers::builder()
-                .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .mip_level(0)
-                .base_array_layer(layer)
-                .layer_count(1);
+unsafe fn copy_buffer_to_image(
+    device: &Device,
+    command_buffer: vk::CommandBuffer,
+    staging_buffer: vk::Buffer,
+    image: vk::Image,
+    shape: ImageShape,
+) {
+    let region = *vk::BufferImageCopy::builder()
+            .image_subresource(mip_subresource(0, shape.layer_count))
+            .image_extent(vk::Extent3D {
+                width: shape.width,
+                height: shape.height,
+                depth: 1,
+            });
+        device.cmd_copy_buffer_to_image(command_buffer, staging_buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region]);
+}
 
-            *vk::BufferImageCopy::builder()
-                .buffer_offset(layer as u64 * layer_size)
-                .image_subresource(subresource)
-                .image_extent(*vk::Extent3D::builder().width(info.texture_resolution).height(info.texture_resolution).depth(1))
-        })
-        .collect();
-
-    device.cmd_copy_buffer_to_image(command_buffer, staging_buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &regions);
-
-    // Generate mip chain via repeated blit. Each iteration reads from
-    // level N (TRANSFER_SRC) and writes to level N+1 (TRANSFER_DST).
-    let mut mip_w = info.texture_resolution as i32;
-    let mut mip_h = info.texture_resolution as i32;
-    for level in 1..info.mip_levels {
+unsafe fn generate_mipmaps(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape) {
+    for level in 1..shape.mip_levels {
+        let source_level = level - 1;
         transition_mip_layout(
             device,
             command_buffer,
@@ -129,56 +182,52 @@ unsafe fn handle_mip_transfer(
             vk::AccessFlags::TRANSFER_READ,
             vk::PipelineStageFlags::TRANSFER,
             vk::PipelineStageFlags::TRANSFER,
-            level - 1,
+            source_level,
             1,
-            layer_count,
+            shape.layer_count,
         );
-
-        let next_w = (mip_w / 2).max(1);
-        let next_h = (mip_h / 2).max(1);
-        let blit = *vk::ImageBlit::builder()
-            .src_subresource(
-                *vk::ImageSubresourceLayers::builder()
-                    .aspect_mask(vk::ImageAspectFlags::COLOR)
-                    .mip_level(level - 1)
-                    .layer_count(layer_count),
-            )
-            .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: mip_w, y: mip_h, z: 1 }])
-            .dst_subresource(
-                *vk::ImageSubresourceLayers::builder()
-                    .aspect_mask(vk::ImageAspectFlags::COLOR)
-                    .mip_level(level)
-                    .layer_count(layer_count),
-            )
-            .dst_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: next_w, y: next_h, z: 1 }]);
-        device.cmd_blit_image(
+        shrink_into_next_level(device, command_buffer, image, shape, source_level);
+        transition_mip_layout(
+            device,
             command_buffer,
             image,
             vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            image,
-            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            &[blit],
-            vk::Filter::LINEAR,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::AccessFlags::TRANSFER_READ,
+            vk::AccessFlags::SHADER_READ,
+            vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            source_level,
+            1,
+            shape.layer_count,
         );
-
-        mip_w = next_w;
-        mip_h = next_h;
     }
+}
 
-    transition_mip_layout(
-        device,
+unsafe fn shrink_into_next_level(
+    device: &Device,
+    command_buffer: vk::CommandBuffer,
+    image: vk::Image,
+    shape: ImageShape,
+    source_level: u32,
+) {
+    let blit = *vk::ImageBlit::builder()
+        .src_subresource(mip_subresource(source_level, shape.layer_count))
+        .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, mip_corner(shape, source_level)])
+        .dst_subresource(mip_subresource(source_level + 1, shape.layer_count))
+        .dst_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, mip_corner(shape, source_level + 1)]);
+    device.cmd_blit_image(
         command_buffer,
         image,
         vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-        vk::AccessFlags::TRANSFER_READ,
-        vk::AccessFlags::SHADER_READ,
-        vk::PipelineStageFlags::TRANSFER,
-        vk::PipelineStageFlags::FRAGMENT_SHADER,
-        0,
-        info.mip_levels - 1,
-        layer_count,
+        image,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        &[blit],
+        vk::Filter::LINEAR,
     );
+}
+
+unsafe fn prepare_last_level_for_shader(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape) {
     transition_mip_layout(
         device,
         command_buffer,
@@ -189,49 +238,34 @@ unsafe fn handle_mip_transfer(
         vk::AccessFlags::SHADER_READ,
         vk::PipelineStageFlags::TRANSFER,
         vk::PipelineStageFlags::FRAGMENT_SHADER,
-        info.mip_levels - 1,
+        shape.mip_levels - 1,
         1,
-        layer_count,
+        shape.layer_count,
     );
+}
+
+unsafe fn submit_and_wait(device: &Device, command_buffer: vk::CommandBuffer, data: &VulkanApplicationData) -> anyhow::Result<()> {
+    device.end_command_buffer(command_buffer)?;
+
+    let command_buffers = [command_buffer];
+    let submit_info = vk::SubmitInfo::builder().command_buffers(&command_buffers);
+    device.queue_submit(data.graphics_queue, &[*submit_info], vk::Fence::null())?;
+    device.queue_wait_idle(data.graphics_queue)?;
+    device.free_command_buffers(data.command_pool, &command_buffers);
     Ok(())
 }
 
-pub fn transfer_array_image(
-    device: &Device,
-    image: vk::Image,
-    layer_count: u32,
-    staging_buffer: vk::Buffer,
-    data: &mut VulkanApplicationData,
-    mip_map_info: Option<MipMapInfo>,
-) -> anyhow::Result<()> {
-    let alloc_info = vk::CommandBufferAllocateInfo::builder()
-        .command_buffer_count(1)
-        .command_pool(data.command_pool)
-        .level(vk::CommandBufferLevel::PRIMARY);
+fn mip_subresource(level: u32, layer_count: u32) -> vk::ImageSubresourceLayers {
+    *vk::ImageSubresourceLayers::builder()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .mip_level(level)
+        .layer_count(layer_count)
+}
 
-    let command_buffer = unsafe { device.allocate_command_buffers(&alloc_info)? }[0];
-    unsafe {
-        device.begin_command_buffer(
-            command_buffer,
-            &vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-        )?;
-
-        if let Some(info) =  mip_map_info {
-            handle_mip_transfer(device, image, layer_count, staging_buffer, command_buffer, info);
-        }
-        device.end_command_buffer(command_buffer)?;
+fn mip_corner(shape: ImageShape, level: u32) -> vk::Offset3D {
+    vk::Offset3D {
+        x: (shape.width >> level).max(1) as i32,
+        y: (shape.height >> level).max(1) as i32,
+        z: 1,
     }
-    let command_buffers = &[command_buffer];
-    let submit_info = vk::SubmitInfo::builder()
-        .command_buffers(command_buffers)
-        .wait_semaphores(&[])
-        .signal_semaphores(&[])
-        .wait_dst_stage_mask(&[]);
-
-    unsafe {
-        device.queue_submit(data.graphics_queue, &[*submit_info], vk::Fence::null())?;
-        device.queue_wait_idle(data.graphics_queue)?;
-        device.free_command_buffers(data.command_pool, &[command_buffer]);
-    }
-    Ok(())
 }

@@ -1,6 +1,6 @@
-use super::font::{ATLAS_COLS, ATLAS_H, ATLAS_W, GLYPH_H, GLYPH_W};
+use super::font::{ATLAS_COLS, ATLAS_HEIGHT, ATLAS_WIDTH, GLYPH_H, GLYPH_W};
 use super::shaders::initialize_shader_stage_builders;
-use super::{buffers::allocate_buffer, font::create_font_atlas, shaders::create_shader_module, vulkan_object::VulkanApplicationData};
+use super::{buffers::allocate_buffer, font::create_font_atlas, vulkan_object::VulkanApplicationData};
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -85,10 +85,10 @@ impl UiPipeline {
             let idx = char_code - 32;
             let col = idx % ATLAS_COLS;
             let row = idx / ATLAS_COLS;
-            let u0 = col as f32 * GLYPH_W as f32 / ATLAS_W as f32;
-            let v0 = row as f32 * GLYPH_H as f32 / ATLAS_H as f32;
-            let u1 = (col + 1) as f32 * GLYPH_W as f32 / ATLAS_W as f32;
-            let v1 = (row + 1) as f32 * GLYPH_H as f32 / ATLAS_H as f32;
+            let u0 = col as f32 * GLYPH_W as f32 / ATLAS_WIDTH as f32;
+            let v0 = row as f32 * GLYPH_H as f32 / ATLAS_HEIGHT as f32;
+            let u1 = (col + 1) as f32 * GLYPH_W as f32 / ATLAS_WIDTH as f32;
+            let v1 = (row + 1) as f32 * GLYPH_H as f32 / ATLAS_HEIGHT as f32;
             self.push_quad(cx, y, cx + char_w, y + size, [u0, v0], [u1, v1], color);
             cx += char_w;
         }
