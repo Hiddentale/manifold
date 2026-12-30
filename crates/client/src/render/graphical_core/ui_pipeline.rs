@@ -1,5 +1,6 @@
-use super::{font::create_font_atlas, buffers::allocate_buffer, shaders::create_shader_module, vulkan_object::VulkanApplicationData};
-use super::font::{GLYPH_H, GLYPH_W, ATLAS_COLS, ATLAS_H, ATLAS_W};
+use super::font::{ATLAS_COLS, ATLAS_H, ATLAS_W, GLYPH_H, GLYPH_W};
+use super::shaders::initialize_shader_stage_builders;
+use super::{buffers::allocate_buffer, font::create_font_atlas, shaders::create_shader_module, vulkan_object::VulkanApplicationData};
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -218,18 +219,7 @@ unsafe fn create_pipeline(
     data: &VulkanApplicationData,
     descriptor_set_layout: vk::DescriptorSetLayout,
 ) -> anyhow::Result<(vk::PipelineLayout, vk::Pipeline)> {
-    let vert_module = create_shader_module(device, include_bytes!("../shaders/ui.vert.spv"))?;
-    let frag_module = create_shader_module(device, include_bytes!("../shaders/ui.frag.spv"))?;
-
-    let vert_stage = vk::PipelineShaderStageCreateInfo::builder()
-        .stage(vk::ShaderStageFlags::VERTEX)
-        .module(vert_module)
-        .name(c"main");
-    let frag_stage = vk::PipelineShaderStageCreateInfo::builder()
-        .stage(vk::ShaderStageFlags::FRAGMENT)
-        .module(frag_module)
-        .name(c"main");
-
+    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device)?;
     let binding = vk::VertexInputBindingDescription::builder()
         .binding(0)
         .stride(std::mem::size_of::<UiVertex>() as u32)

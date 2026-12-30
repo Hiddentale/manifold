@@ -198,7 +198,6 @@ pub unsafe fn create_font_atlas(
     Ok((image, memory, view, sampler))
 }
 
-
 unsafe fn transition_font_image(device: &Device, data: &VulkanApplicationData, image: vk::Image) -> anyhow::Result<()> {
     let alloc_info = vk::CommandBufferAllocateInfo::builder()
         .command_pool(data.command_pool)

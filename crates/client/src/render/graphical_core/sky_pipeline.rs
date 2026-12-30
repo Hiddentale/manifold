@@ -1,20 +1,11 @@
-use super::{shaders::create_shader_module, vulkan_object::VulkanApplicationData};
+use super::{vulkan_object::VulkanApplicationData};
+use super::shaders::initialize_shader_stage_builders;
 use vk::Handle;
 use vulkan_rust::{vk, Device};
 
 /// Creates the sky pipeline: fullscreen triangle, no vertex input, no depth write.
 pub unsafe fn create_sky_pipeline(device: &Device, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
-    let vert_module = create_shader_module(device, &include_bytes!("../shaders/sky.vert.spv")[..])?;
-    let frag_module = create_shader_module(device, &include_bytes!("../shaders/sky.frag.spv")[..])?;
-
-    let vert_stage = vk::PipelineShaderStageCreateInfo::builder()
-        .stage(vk::ShaderStageFlags::VERTEX)
-        .module(vert_module)
-        .name(c"main");
-    let frag_stage = vk::PipelineShaderStageCreateInfo::builder()
-        .stage(vk::ShaderStageFlags::FRAGMENT)
-        .module(frag_module)
-        .name(c"main");
+    let (vert_module, frag_module, vert_stage, frag_stage) = initialize_shader_stage_builders(device)?;
 
     let vertex_input_state = vk::PipelineVertexInputStateCreateInfo::builder();
     let input_assembly_state = vk::PipelineInputAssemblyStateCreateInfo::builder()
