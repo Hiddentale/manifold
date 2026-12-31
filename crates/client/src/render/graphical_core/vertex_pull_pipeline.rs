@@ -97,8 +97,8 @@ unsafe fn allocate_descriptor_sets(
 unsafe fn write_descriptors(device: &Device, sets: [vk::DescriptorSet; 2], data: &VulkanApplicationData, pool: &VoxelPool) {
     for (phase, &set) in sets.iter().enumerate() {
         let image_info = [*vk::DescriptorImageInfo::builder()
-            .image_view(data.texture_image_view)
-            .sampler(data.texture_sampler)
+            .image_view(data.block_textures.image_view)
+            .sampler(data.block_textures.sampler)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
 
         let ubo_info = [*vk::DescriptorBufferInfo::builder()

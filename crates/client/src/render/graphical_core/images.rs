@@ -131,7 +131,26 @@ pub fn transfer_image(
     }
 }
 
-pub fn upload_image(
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct UiObjectData {
+    pub(crate) image: vk::Image,
+    pub(crate) device_memory: vk::DeviceMemory,
+    pub(crate) image_view: vk::ImageView,
+    pub(crate) sampler: vk::Sampler,
+    pub(crate) height: u32,
+    pub(crate) width: u32,
+}
+
+impl UiObjectData {
+    pub(super) unsafe fn destroy(&mut self, device: &Device) {
+        device.destroy_sampler(self.sampler, None);
+        device.destroy_image_view(self.image_view, None);
+        device.destroy_image(self.image, None);
+        device.free_memory(self.device_memory, None);
+    }
+}
+
+pub(crate) fn upload_image(
     device: &Device,
     instance: &Instance,
     data: &mut VulkanApplicationData,
@@ -140,7 +159,7 @@ pub fn upload_image(
     texture_format: vk::Format,
     view_type: vk::ImageViewType,
     create_sampler: impl Fn(&Device) -> anyhow::Result<vk::Sampler>,
-) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
+) -> anyhow::Result<UiObjectData> {
     let (staging_buffer, staging_buffer_memory) = unsafe {
         allocate_and_fill_buffer(
             &pixels,
@@ -164,7 +183,7 @@ pub fn upload_image(
         device.free_memory(staging_buffer_memory, None);
     }
 
-    Ok((image, device_memory, image_view, sampler))
+    Ok(UiObjectData {image, device_memory, image_view, sampler, height: shape.height, width: shape.width})
 }
 
 unsafe fn begin_one_time_commands(device: &Device, data: &VulkanApplicationData) -> anyhow::Result<vk::CommandBuffer> {

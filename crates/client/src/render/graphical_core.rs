@@ -14,6 +14,7 @@ pub mod instance;
 pub mod memory;
 pub mod queue_families;
 pub mod render_pass;
+pub mod toolbar;
 mod shaders;
 pub mod sky_pipeline;
 pub mod swapchain;

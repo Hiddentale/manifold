@@ -2,6 +2,8 @@ mod frame;
 pub mod lifecycle;
 mod presentation;
 
+use crate::render::graphical_core::images::UiObjectData;
+
 use super::{
     camera::UniformBufferObject, compute_cull::DepthPyramidResources, cull_compact::CullCompactPipeline, face_gen_pipeline::FaceGenPipeline,
     ui_pipeline::UiPipeline, vertex_pull_pipeline::VertexPullPipeline, voxel_pool::VoxelPool,
@@ -32,10 +34,7 @@ pub struct VulkanApplicationData {
     pub(crate) images_in_flight: Vec<vk::Fence>,
     pub descriptor_set_layout: vk::DescriptorSetLayout,
     pub descriptor_pool: vk::DescriptorPool,
-    pub texture_image: vk::Image,
-    pub texture_memory: vk::DeviceMemory,
-    pub texture_image_view: vk::ImageView,
-    pub texture_sampler: vk::Sampler,
+    pub(crate) block_textures: UiObjectData,
     pub descriptor_set: vk::DescriptorSet,
     pub uniform_buffer: vk::Buffer,
     pub uniform_buffer_memory: vk::DeviceMemory,

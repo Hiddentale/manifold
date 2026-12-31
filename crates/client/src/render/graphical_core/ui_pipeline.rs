@@ -1,6 +1,8 @@
 use super::font::{ATLAS_COLS, ATLAS_HEIGHT, ATLAS_WIDTH, GLYPH_H, GLYPH_W};
 use super::shaders::initialize_shader_stage_builders;
+use super::images::UiObjectData;
 use super::{buffers::allocate_buffer, font::create_font_atlas, vulkan_object::VulkanApplicationData};
+use super::toolbar::create_toolbar;
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -20,10 +22,8 @@ pub struct UiPipeline {
     descriptor_set_layout: vk::DescriptorSetLayout,
     descriptor_pool: vk::DescriptorPool,
     descriptor_set: vk::DescriptorSet,
-    font_image: vk::Image,
-    font_memory: vk::DeviceMemory,
-    font_view: vk::ImageView,
-    font_sampler: vk::Sampler,
+    font: UiObjectData,
+    toolbar: UiObjectData,
     vertex_buffer: vk::Buffer,
     vertex_memory: vk::DeviceMemory,
     vertex_ptr: *mut UiVertex,
@@ -32,8 +32,9 @@ pub struct UiPipeline {
 
 impl UiPipeline {
     pub unsafe fn create(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<Self> {
-        let (font_image, font_memory, font_view, font_sampler) = create_font_atlas(device, instance, data)?;
-        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, font_view, font_sampler)?;
+        let font = create_font_atlas(device, instance, data)?;
+        let toolbar = create_toolbar(device, instance, data)?;
+        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, font.image_view, font.sampler)?;
         let (pipeline_layout, pipeline) = create_pipeline(device, data, descriptor_set_layout)?;
         let (vertex_buffer, vertex_memory, vertex_ptr) = allocate_buffer::<UiVertex>(
             (MAX_VERTICES as u64) * std::mem::size_of::<UiVertex>() as u64,
@@ -50,10 +51,8 @@ impl UiPipeline {
             descriptor_set_layout,
             descriptor_pool,
             descriptor_set,
-            font_image,
-            font_memory,
-            font_view,
-            font_sampler,
+            font,
+            toolbar,
             vertex_buffer,
             vertex_memory,
             vertex_ptr,
@@ -122,10 +121,8 @@ impl UiPipeline {
         device.destroy_pipeline_layout(self.pipeline_layout, None);
         device.destroy_descriptor_pool(self.descriptor_pool, None);
         device.destroy_descriptor_set_layout(self.descriptor_set_layout, None);
-        device.destroy_sampler(self.font_sampler, None);
-        device.destroy_image_view(self.font_view, None);
-        device.destroy_image(self.font_image, None);
-        device.free_memory(self.font_memory, None);
+        self.font.destroy(device);
+        self.toolbar.destroy(device);
     }
 
     #[allow(clippy::too_many_arguments)]
