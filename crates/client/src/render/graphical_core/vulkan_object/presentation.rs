@@ -4,8 +4,8 @@ use super::super::{
     commands::{allocate_command_buffers, create_frame_buffers},
     compute_cull::{create_depth_pyramid_pipeline, destroy_depth_pyramid_pipeline},
     depth::{create_depth_image, create_depth_pyramid, destroy_depth_image, destroy_depth_pyramid},
-    pipeline::create_sky_pipeline,
     render_pass::create_render_pass,
+    sky_pipeline::create_sky_pipeline,
     swapchain::{create_swapchain, create_swapchain_image_views},
 };
 use super::VulkanApplication;

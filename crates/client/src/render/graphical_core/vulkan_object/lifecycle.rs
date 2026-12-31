@@ -7,16 +7,16 @@ use super::super::{
     compute_cull,
     cull_compact::CullCompactPipeline,
     depth::{create_depth_image, create_depth_pyramid},
-    descriptors,
     face_gen_pipeline::FaceGenPipeline,
     gpu::choose_gpu,
     host_visible_coherent,
     instance::{create_instance, create_logical_device},
-    pipeline::create_sky_pipeline,
     render_pass::create_render_pass,
+    sky_descriptors,
+    sky_pipeline::create_sky_pipeline,
     swapchain::create_swapchain,
     swapchain::create_swapchain_image_views,
-    texture_mapping::{create_texture_image, destroy_textures},
+    texture_mapping::create_block_textures,
     ui_pipeline::UiPipeline,
     vertex_pull_pipeline::VertexPullPipeline,
     voxel_pool::VoxelPool,
@@ -64,7 +64,7 @@ unsafe fn create_presentation_pipeline(
     create_depth_image(device, instance, data)?;
     create_depth_pyramid(device, instance, data)?;
     create_render_pass(instance, device, data)?;
-    descriptors::create_layout(device, data)?;
+    sky_descriptors::create_layout(device, data)?;
     create_sky_pipeline(device, data)?;
     create_frame_buffers(device, data)?;
     Ok(())
@@ -73,21 +73,23 @@ unsafe fn create_presentation_pipeline(
 unsafe fn create_resources(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
     create_command_pool(device, instance, data)?;
     create_uniform_buffer(device, instance, data)?;
-    let (texture_image, texture_memory, texture_image_view, texture_sampler) = create_texture_image(device, instance, data)?;
-    descriptors::create_pool(device, data)?;
+    let block_textures = create_block_textures(device, instance, data)?;
+    sky_descriptors::create_pool(device, data)?;
     upload_per_block_property_table(device, instance, data)?;
     upload_per_block_texture_table(device, instance, data)?;
-    let descriptor_sets = descriptors::allocate_set(device, data.descriptor_pool, data.descriptor_set_layout)?;
+    let descriptor_sets = sky_descriptors::allocate_set(device, data.descriptor_pool, data.descriptor_set_layout)?;
     let descriptor_set = descriptor_sets
         .first()
         .copied()
         .ok_or_else(|| anyhow!("Failed to allocate descriptor set"))?;
-    descriptors::update_set(device, descriptor_set, texture_image_view, texture_sampler, data.uniform_buffer);
-
-    data.texture_image = texture_image;
-    data.texture_memory = texture_memory;
-    data.texture_image_view = texture_image_view;
-    data.texture_sampler = texture_sampler;
+    sky_descriptors::update_set(
+        device,
+        descriptor_set,
+        block_textures.image_view,
+        block_textures.sampler,
+        data.uniform_buffer,
+    );
+    data.block_textures = block_textures;
     data.descriptor_set = descriptor_set;
 
     Ok(())
@@ -236,7 +238,7 @@ impl VulkanApplication {
             wr.voxel_pool.destroy(&self.device);
         }
         compute_cull::destroy_depth_pyramid_pipeline(&self.device, &self.depth_pyramid_pipeline);
-        destroy_textures(&self.device, &mut self.data);
+        self.data.block_textures.destroy(&self.device);
         destroy_block_and_texture_table(&self.device, &mut self.data);
         destroy_uniform_buffer(&self.device, &mut self.data);
         self.device.destroy_descriptor_pool(self.data.descriptor_pool, None);

@@ -18,3 +18,27 @@ pub unsafe fn create_shader_module(device: &Device, bytecode: &[u8]) -> anyhow::
     let info = vk::ShaderModuleCreateInfo::builder().code(&code);
     Ok(device.create_shader_module(&info, None)?)
 }
+
+pub unsafe fn initialize_shader_stage_builders(
+    device: &Device,
+    vert_bytes: &[u8],
+    frag_bytes: &[u8],
+) -> anyhow::Result<(
+    vk::ShaderModule,
+    vk::ShaderModule,
+    vk::PipelineShaderStageCreateInfoBuilder<'static>,
+    vk::PipelineShaderStageCreateInfoBuilder<'static>,
+)> {
+    let vert_module = create_shader_module(device, vert_bytes)?;
+    let frag_module = create_shader_module(device, frag_bytes)?;
+
+    let vert_stage = vk::PipelineShaderStageCreateInfo::builder()
+        .stage(vk::ShaderStageFlags::VERTEX)
+        .module(vert_module)
+        .name(c"main");
+    let frag_stage = vk::PipelineShaderStageCreateInfo::builder()
+        .stage(vk::ShaderStageFlags::FRAGMENT)
+        .module(frag_module)
+        .name(c"main");
+    Ok((vert_module, frag_module, vert_stage, frag_stage))
+}
