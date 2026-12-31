@@ -16,7 +16,7 @@ use super::super::{
     sky_pipeline::create_sky_pipeline,
     swapchain::create_swapchain,
     swapchain::create_swapchain_image_views,
-    texture_mapping::{create_texture_image, destroy_textures},
+    texture_mapping::{create_block_textures, destroy_textures},
     ui_pipeline::UiPipeline,
     vertex_pull_pipeline::VertexPullPipeline,
     voxel_pool::VoxelPool,
@@ -73,7 +73,7 @@ unsafe fn create_presentation_pipeline(
 unsafe fn create_resources(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<()> {
     create_command_pool(device, instance, data)?;
     create_uniform_buffer(device, instance, data)?;
-    let (texture_image, texture_memory, texture_image_view, texture_sampler) = create_texture_image(device, instance, data)?;
+    let (texture_image, texture_memory, texture_image_view, texture_sampler) = create_block_textures(device, instance, data)?;
     descriptors::create_pool(device, data)?;
     upload_per_block_property_table(device, instance, data)?;
     upload_per_block_texture_table(device, instance, data)?;

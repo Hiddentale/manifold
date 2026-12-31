@@ -1,5 +1,7 @@
-use super::{memory::find_memory_type, vulkan_object::VulkanApplicationData};
-use vk::Handle;
+use super::{
+    images::{upload_image, ImageShape},
+    vulkan_object::VulkanApplicationData,
+};
 use vulkan_rust::{vk, Device, Instance};
 
 pub(super) const GLYPH_W: u32 = 6;
@@ -132,85 +134,38 @@ fn generate_font_bitmap() -> Vec<u8> {
     pixels
 }
 
-use super::{buffers::allocate_and_fill_buffer, texture_mapping::{create_sampler}};
-use super::images::{ImageShape, allocate_and_bind_image, transfer_image, create_image, create_image_view};
-
 pub fn create_font_atlas(
     device: &Device,
     instance: &Instance,
     data: &mut VulkanApplicationData,
 ) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
-    let all_textures_in_bytes = generate_font_bitmap();
-    let layer_count = 1;
-
-    let (staging_buffer, staging_buffer_memory) = unsafe {
-        allocate_and_fill_buffer(
-            &all_textures_in_bytes,
-            all_textures_in_bytes.len() as u64,
-            vk::BufferUsageFlags::TRANSFER_SRC,
-            device,
-            instance,
-            data,
-            super::host_visible_coherent(),
-        )?
-    };
-    
+    let pixels = generate_font_bitmap();
     let shape = ImageShape {
         width: ATLAS_WIDTH,
         height: ATLAS_HEIGHT,
-        layer_count,
+        layer_count: 1,
         mip_levels: 1,
     };
     let texture_format = vk::Format::R8_UNORM;
-    let image = create_image(device, layer_count, shape, texture_format)?;
-    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
-
-    transfer_image(device, image, staging_buffer, data, shape)?;
     let view_type = vk::ImageViewType::_2D;
-    let image_view = create_image_view(device, image, layer_count, shape, texture_format, view_type)?;
-    let sampler = create_sampler(device)?;
-
-    unsafe {
-        device.destroy_buffer(staging_buffer, None);
-        device.free_memory(staging_buffer_memory, None);
-    }
-
-    Ok((image, device_memory, image_view, sampler))
+    upload_image(
+        device,
+        instance,
+        data,
+        shape,
+        pixels,
+        texture_format,
+        view_type,
+        create_sampler,
+    )
 }
 
-unsafe fn transition_font_image(device: &Device, data: &VulkanApplicationData, image: vk::Image) -> anyhow::Result<()> {
-    let alloc_info = vk::CommandBufferAllocateInfo::builder()
-        .command_pool(data.command_pool)
-        .level(vk::CommandBufferLevel::PRIMARY)
-        .command_buffer_count(1);
-    let cmd = device.allocate_command_buffers(&alloc_info)?[0];
-    device.begin_command_buffer(
-        cmd,
-        &vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-    )?;
+fn create_sampler(device: &Device) -> anyhow::Result<vk::Sampler> {
+    let info = vk::SamplerCreateInfo::builder()
+        .mag_filter(vk::Filter::NEAREST)
+        .min_filter(vk::Filter::NEAREST)
+        .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+        .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE);
 
-    let barrier = vk::ImageMemoryBarrier::builder()
-        .old_layout(vk::ImageLayout::PREINITIALIZED)
-        .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
-        .src_access_mask(vk::AccessFlags::HOST_WRITE)
-        .dst_access_mask(vk::AccessFlags::SHADER_READ)
-        .image(image)
-        .subresource_range(super::subresource_range(vk::ImageAspectFlags::COLOR, 1));
-    device.cmd_pipeline_barrier(
-        cmd,
-        vk::PipelineStageFlags::HOST,
-        vk::PipelineStageFlags::FRAGMENT_SHADER,
-        vk::DependencyFlags::empty(),
-        &[],
-        &[],
-        &[*barrier],
-    );
-
-    device.end_command_buffer(cmd)?;
-    let cmds = [cmd];
-    let submit = vk::SubmitInfo::builder().command_buffers(&cmds);
-    device.queue_submit(data.graphics_queue, &[*submit], vk::Fence::null())?;
-    device.queue_wait_idle(data.graphics_queue)?;
-    device.free_command_buffers(data.command_pool, &[cmd]);
-    Ok(())
+    Ok(unsafe { device.create_sampler(&info, None)? })
 }

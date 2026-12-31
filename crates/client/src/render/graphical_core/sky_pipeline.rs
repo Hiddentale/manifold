@@ -1,5 +1,5 @@
-use super::{vulkan_object::VulkanApplicationData};
 use super::shaders::initialize_shader_stage_builders;
+use super::vulkan_object::VulkanApplicationData;
 use vk::Handle;
 use vulkan_rust::{vk, Device};
 

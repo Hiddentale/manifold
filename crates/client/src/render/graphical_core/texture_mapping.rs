@@ -1,74 +1,46 @@
+use super::images::{upload_image, ImageShape};
 use super::texture_data::TEXTURES;
-use super::images::{transfer_image, allocate_and_bind_image, ImageShape, create_image, create_image_view};
-use super::{buffers::allocate_and_fill_buffer, vulkan_object::VulkanApplicationData};
+use super::vulkan_object::VulkanApplicationData;
 use png::{Decoder, Transformations};
 use std::io::Cursor;
 use vulkan_rust::{vk, Device, Instance};
 
-const TEXTURE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
-
-const TEXTURE_RESOLUTION: u32 = 16;
-
-/// Full mip chain: floor(log2(max(32,16))) + 1 = 6 levels.
-const MIP_LEVELS: u32 = {
-    let mut n = TEXTURE_RESOLUTION;
-    let mut levels = 1u32;
-    while n > 1 {
-        n /= 2;
-        levels += 1;
-    }
-    levels
-};
-
+const BLOCK_TEXTURE_RESOLUTION: u32 = 16;
+const MIP_LEVELS: u32 = BLOCK_TEXTURE_RESOLUTION.ilog2() + 1;
 
 /// Loads all block textures into a 2D array image (one layer per material).
-pub fn create_texture_image(
+pub fn create_block_textures(
     device: &Device,
     instance: &Instance,
     data: &mut VulkanApplicationData,
 ) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
     let layer_count = TEXTURES.len() as u32;
-    let texture_width = 16;
-    let texture_height = 16;
     let mut all_textures_in_bytes = Vec::new();
+    let texture_format = vk::Format::R8G8B8A8_SRGB;
 
     for (index, texture) in TEXTURES.iter().enumerate() {
-        let mut pixel_bytes = decode_texture(index, texture.1, texture_width, texture_height)?;
+        let mut pixel_bytes = decode_texture(index, texture.1, BLOCK_TEXTURE_RESOLUTION, BLOCK_TEXTURE_RESOLUTION)?;
         all_textures_in_bytes.append(&mut pixel_bytes);
     }
 
-    let (staging_buffer, staging_buffer_memory) = unsafe {
-        allocate_and_fill_buffer(
-            &all_textures_in_bytes,
-            all_textures_in_bytes.len() as u64,
-            vk::BufferUsageFlags::TRANSFER_SRC,
-            device,
-            instance,
-            data,
-            super::host_visible_coherent(),
-        )?
-    };
-    
     let shape = ImageShape {
-        width: texture_width,
-        height: texture_height,
+        width: BLOCK_TEXTURE_RESOLUTION,
+        height: BLOCK_TEXTURE_RESOLUTION,
         layer_count,
         mip_levels: MIP_LEVELS,
     };
-    let image = create_image(device, layer_count, shape, TEXTURE_FORMAT)?;
-    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
-
-    transfer_image(device, image, staging_buffer, data, shape)?;
     let view_type = vk::ImageViewType::_2D_ARRAY;
-    let image_view = create_image_view(device, image, layer_count, shape, TEXTURE_FORMAT, view_type)?;
-    let sampler = create_sampler(device)?;
 
-    unsafe {
-        device.destroy_buffer(staging_buffer, None);
-        device.free_memory(staging_buffer_memory, None);
-    }
-
-    Ok((image, device_memory, image_view, sampler))
+    upload_image(
+        device,
+        instance,
+        data,
+        shape,
+        all_textures_in_bytes,
+        texture_format,
+        view_type,
+        create_sampler,
+    )
 }
 
 fn decode_texture(index: usize, png_bytes: &[u8], texture_width: u32, texture_height: u32) -> anyhow::Result<Vec<u8>> {

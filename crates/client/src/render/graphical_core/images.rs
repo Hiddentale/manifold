@@ -1,3 +1,4 @@
+use super::buffers::allocate_and_fill_buffer;
 use super::{memory::find_memory_type, vulkan_object::VulkanApplicationData};
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
@@ -91,7 +92,14 @@ pub fn create_image(device: &Device, layer_count: u32, shape: ImageShape, textur
     Ok(unsafe { device.create_image(&info, None)? })
 }
 
-pub fn create_image_view(device: &Device, image: vk::Image, layer_count: u32, shape: ImageShape, texture_format: vk::Format, view_type: vk::ImageViewType) -> anyhow::Result<vk::ImageView> {
+pub fn create_image_view(
+    device: &Device,
+    image: vk::Image,
+    layer_count: u32,
+    shape: ImageShape,
+    texture_format: vk::Format,
+    view_type: vk::ImageViewType,
+) -> anyhow::Result<vk::ImageView> {
     let subresource_range = *vk::ImageSubresourceRange::builder()
         .aspect_mask(vk::ImageAspectFlags::COLOR)
         .level_count(shape.mip_levels)
@@ -123,50 +131,80 @@ pub fn transfer_image(
     }
 }
 
+pub fn upload_image(
+    device: &Device,
+    instance: &Instance,
+    data: &mut VulkanApplicationData,
+    shape: ImageShape,
+    pixels: Vec<u8>,
+    texture_format: vk::Format,
+    view_type: vk::ImageViewType,
+    create_sampler: impl Fn(&Device) -> anyhow::Result<vk::Sampler>,
+) -> anyhow::Result<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Sampler)> {
+    let (staging_buffer, staging_buffer_memory) = unsafe {
+        allocate_and_fill_buffer(
+            &pixels,
+            pixels.len() as u64,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+            device,
+            instance,
+            data,
+            super::host_visible_coherent(),
+        )?
+    };
+    let image = create_image(device, shape.layer_count, shape, texture_format)?;
+    let device_memory = allocate_and_bind_image(device, image, instance, data)?;
+
+    transfer_image(device, image, staging_buffer, data, shape)?;
+    let image_view = create_image_view(device, image, shape.layer_count, shape, texture_format, view_type)?;
+    let sampler = create_sampler(device)?;
+
+    unsafe {
+        device.destroy_buffer(staging_buffer, None);
+        device.free_memory(staging_buffer_memory, None);
+    }
+
+    Ok((image, device_memory, image_view, sampler))
+}
+
 unsafe fn begin_one_time_commands(device: &Device, data: &VulkanApplicationData) -> anyhow::Result<vk::CommandBuffer> {
     let alloc_info = vk::CommandBufferAllocateInfo::builder()
-           .command_buffer_count(1)
-           .command_pool(data.command_pool)
-           .level(vk::CommandBufferLevel::PRIMARY);
-       let command_buffer = device.allocate_command_buffers(&alloc_info)?[0];
-   
-       let begin_info = vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-       device.begin_command_buffer(command_buffer, &begin_info)?;
-       Ok(command_buffer)
+        .command_buffer_count(1)
+        .command_pool(data.command_pool)
+        .level(vk::CommandBufferLevel::PRIMARY);
+    let command_buffer = device.allocate_command_buffers(&alloc_info)?[0];
+
+    let begin_info = vk::CommandBufferBeginInfo::builder().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+    device.begin_command_buffer(command_buffer, &begin_info)?;
+    Ok(command_buffer)
 }
 
 unsafe fn prepare_for_copy(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape) {
     transition_mip_layout(
-            device,
-            command_buffer,
-            image,
-            vk::ImageLayout::UNDEFINED,
-            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            vk::AccessFlags::empty(),
-            vk::AccessFlags::TRANSFER_WRITE,
-            vk::PipelineStageFlags::TOP_OF_PIPE,
-            vk::PipelineStageFlags::TRANSFER,
-            0,
-            shape.mip_levels,
-            shape.layer_count,
-        );
+        device,
+        command_buffer,
+        image,
+        vk::ImageLayout::UNDEFINED,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        vk::AccessFlags::empty(),
+        vk::AccessFlags::TRANSFER_WRITE,
+        vk::PipelineStageFlags::TOP_OF_PIPE,
+        vk::PipelineStageFlags::TRANSFER,
+        0,
+        shape.mip_levels,
+        shape.layer_count,
+    );
 }
 
-unsafe fn copy_buffer_to_image(
-    device: &Device,
-    command_buffer: vk::CommandBuffer,
-    staging_buffer: vk::Buffer,
-    image: vk::Image,
-    shape: ImageShape,
-) {
+unsafe fn copy_buffer_to_image(device: &Device, command_buffer: vk::CommandBuffer, staging_buffer: vk::Buffer, image: vk::Image, shape: ImageShape) {
     let region = *vk::BufferImageCopy::builder()
-            .image_subresource(mip_subresource(0, shape.layer_count))
-            .image_extent(vk::Extent3D {
-                width: shape.width,
-                height: shape.height,
-                depth: 1,
-            });
-        device.cmd_copy_buffer_to_image(command_buffer, staging_buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region]);
+        .image_subresource(mip_subresource(0, shape.layer_count))
+        .image_extent(vk::Extent3D {
+            width: shape.width,
+            height: shape.height,
+            depth: 1,
+        });
+    device.cmd_copy_buffer_to_image(command_buffer, staging_buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region]);
 }
 
 unsafe fn generate_mipmaps(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape) {
@@ -204,13 +242,7 @@ unsafe fn generate_mipmaps(device: &Device, command_buffer: vk::CommandBuffer, i
     }
 }
 
-unsafe fn shrink_into_next_level(
-    device: &Device,
-    command_buffer: vk::CommandBuffer,
-    image: vk::Image,
-    shape: ImageShape,
-    source_level: u32,
-) {
+unsafe fn shrink_into_next_level(device: &Device, command_buffer: vk::CommandBuffer, image: vk::Image, shape: ImageShape, source_level: u32) {
     let blit = *vk::ImageBlit::builder()
         .src_subresource(mip_subresource(source_level, shape.layer_count))
         .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, mip_corner(shape, source_level)])
