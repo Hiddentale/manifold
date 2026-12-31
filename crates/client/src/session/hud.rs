@@ -13,7 +13,7 @@ const CROSSHAIR_LENGTH: f32 = 20.0;
 const CROSSHAIR_THICKNESS: f32 = 2.0;
 const CROSSHAIR_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-const TOOLBAR_SCALE: f32 = 4.0;
+const TOOLBAR_SCALE: f32 = 6.0;
 const TOOLBAR_TINT: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 pub struct FpsCounter {
