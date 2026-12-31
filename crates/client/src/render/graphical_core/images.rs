@@ -150,6 +150,7 @@ impl UiObjectData {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn upload_image(
     device: &Device,
     instance: &Instance,
