@@ -183,7 +183,14 @@ pub(crate) fn upload_image(
         device.free_memory(staging_buffer_memory, None);
     }
 
-    Ok(UiObjectData {image, device_memory, image_view, sampler, height: shape.height, width: shape.width})
+    Ok(UiObjectData {
+        image,
+        device_memory,
+        image_view,
+        sampler,
+        height: shape.height,
+        width: shape.width,
+    })
 }
 
 unsafe fn begin_one_time_commands(device: &Device, data: &VulkanApplicationData) -> anyhow::Result<vk::CommandBuffer> {

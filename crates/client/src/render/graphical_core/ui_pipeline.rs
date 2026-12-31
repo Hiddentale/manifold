@@ -1,19 +1,20 @@
 use super::font::{ATLAS_COLS, ATLAS_HEIGHT, ATLAS_WIDTH, GLYPH_H, GLYPH_W};
-use super::shaders::initialize_shader_stage_builders;
 use super::images::UiObjectData;
-use super::{buffers::allocate_buffer, font::create_font_atlas, vulkan_object::VulkanApplicationData};
+use super::shaders::initialize_shader_stage_builders;
 use super::toolbar::create_toolbar;
+use super::{buffers::allocate_buffer, font::create_font_atlas, vulkan_object::VulkanApplicationData};
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
 const MAX_VERTICES: u32 = 4096;
 
 #[repr(C)]
-#[derive(Copy, Clone, Default)]
+#[derive(Copy, Clone)]
 pub struct UiVertex {
     pub pos: [f32; 2],
     pub uv: [f32; 2],
     pub color: [f32; 4],
+    pub quad_type: QuadType,
 }
 
 pub struct UiPipeline {
@@ -34,7 +35,7 @@ impl UiPipeline {
     pub unsafe fn create(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<Self> {
         let font = create_font_atlas(device, instance, data)?;
         let toolbar = create_toolbar(device, instance, data)?;
-        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, font.image_view, font.sampler)?;
+        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, &font, &toolbar)?;
         let (pipeline_layout, pipeline) = create_pipeline(device, data, descriptor_set_layout)?;
         let (vertex_buffer, vertex_memory, vertex_ptr) = allocate_buffer::<UiVertex>(
             (MAX_VERTICES as u64) * std::mem::size_of::<UiVertex>() as u64,
@@ -64,10 +65,21 @@ impl UiPipeline {
         self.vertex_count = 0;
     }
 
+    /// Width and height of the toolbar texture in its own pixels, before scaling.
+    pub fn toolbar_size(&self) -> [f32; 2] {
+        [self.toolbar.width as f32, self.toolbar.height as f32]
+    }
+
+    pub fn draw_image(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
+        let top_left = [0.0, 0.0];
+        let bottom_right = [1.0, 1.0];
+        self.push_quad(x, y, x + w, y + h, top_left, bottom_right, color, QuadType::Image);
+    }
+
     /// Draw a solid colored rectangle in pixel coordinates.
     pub fn draw_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
         let uv = [0.0, 0.0];
-        self.push_quad(x, y, x + w, y + h, uv, uv, color);
+        self.push_quad(x, y, x + w, y + h, uv, uv, color, QuadType::Solid);
     }
 
     /// Draw a string of ASCII text. `size` is the pixel height of each character.
@@ -88,7 +100,7 @@ impl UiPipeline {
             let v0 = row as f32 * GLYPH_H as f32 / ATLAS_HEIGHT as f32;
             let u1 = (col + 1) as f32 * GLYPH_W as f32 / ATLAS_WIDTH as f32;
             let v1 = (row + 1) as f32 * GLYPH_H as f32 / ATLAS_HEIGHT as f32;
-            self.push_quad(cx, y, cx + char_w, y + size, [u0, v0], [u1, v1], color);
+            self.push_quad(cx, y, cx + char_w, y + size, [u0, v0], [u1, v1], color, QuadType::Text);
             cx += char_w;
         }
     }
@@ -126,7 +138,7 @@ impl UiPipeline {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push_quad(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, uv0: [f32; 2], uv1: [f32; 2], color: [f32; 4]) {
+    fn push_quad(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, uv0: [f32; 2], uv1: [f32; 2], color: [f32; 4], quad_type: QuadType) {
         if self.vertex_count + 6 > MAX_VERTICES {
             return;
         }
@@ -135,31 +147,37 @@ impl UiPipeline {
                 pos: [x0, y0],
                 uv: uv0,
                 color,
+                quad_type,
             },
             UiVertex {
                 pos: [x1, y0],
                 uv: [uv1[0], uv0[1]],
                 color,
+                quad_type,
             },
             UiVertex {
                 pos: [x0, y1],
                 uv: [uv0[0], uv1[1]],
                 color,
+                quad_type,
             },
             UiVertex {
                 pos: [x1, y0],
                 uv: [uv1[0], uv0[1]],
                 color,
+                quad_type,
             },
             UiVertex {
                 pos: [x1, y1],
                 uv: uv1,
                 color,
+                quad_type,
             },
             UiVertex {
                 pos: [x0, y1],
                 uv: [uv0[0], uv1[1]],
                 color,
+                quad_type,
             },
         ];
         unsafe {
@@ -170,23 +188,36 @@ impl UiPipeline {
     }
 }
 
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum QuadType {
+    Solid = 0,
+    Text = 1,
+    Image = 2,
+}
+
 unsafe fn create_descriptors(
     device: &Device,
-    font_view: vk::ImageView,
-    font_sampler: vk::Sampler,
+    font: &UiObjectData,
+    toolbar: &UiObjectData,
 ) -> anyhow::Result<(vk::DescriptorSetLayout, vk::DescriptorPool, vk::DescriptorSet)> {
-    let binding = vk::DescriptorSetLayoutBinding::builder()
+    let font_binding = vk::DescriptorSetLayoutBinding::builder()
         .binding(0)
         .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
         .descriptor_count(1)
         .stage_flags(vk::ShaderStageFlags::FRAGMENT);
-    let bindings = [*binding];
+    let toolbar_binding = vk::DescriptorSetLayoutBinding::builder()
+        .binding(1)
+        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+        .descriptor_count(1)
+        .stage_flags(vk::ShaderStageFlags::FRAGMENT);
+    let bindings = [*font_binding, *toolbar_binding];
     let layout_info = vk::DescriptorSetLayoutCreateInfo::builder().bindings(&bindings);
     let layout = device.create_descriptor_set_layout(&layout_info, None)?;
 
     let pool_size = *vk::DescriptorPoolSize::builder()
         .r#type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-        .descriptor_count(1);
+        .descriptor_count(2);
     let pool_sizes = [pool_size];
     let pool_info = vk::DescriptorPoolCreateInfo::builder().pool_sizes(&pool_sizes).max_sets(1);
     let pool = device.create_descriptor_pool(&pool_info, None)?;
@@ -195,17 +226,25 @@ unsafe fn create_descriptors(
     let alloc_info = vk::DescriptorSetAllocateInfo::builder().descriptor_pool(pool).set_layouts(&set_layouts);
     let set = device.allocate_descriptor_sets(&alloc_info)?[0];
 
-    let image_info = *vk::DescriptorImageInfo::builder()
-        .sampler(font_sampler)
-        .image_view(font_view)
-        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-    let image_infos = [image_info];
-    let write = *vk::WriteDescriptorSet::builder()
+    let font_infos = [*vk::DescriptorImageInfo::builder()
+        .sampler(font.sampler)
+        .image_view(font.image_view)
+        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+    let toolbar_infos = [*vk::DescriptorImageInfo::builder()
+        .sampler(toolbar.sampler)
+        .image_view(toolbar.image_view)
+        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+    let font_write = *vk::WriteDescriptorSet::builder()
         .dst_set(set)
         .dst_binding(0)
         .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-        .image_info(&image_infos);
-    let writes = [write];
+        .image_info(&font_infos);
+    let toolbar_write = *vk::WriteDescriptorSet::builder()
+        .dst_set(set)
+        .dst_binding(1)
+        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+        .image_info(&toolbar_infos);
+    let writes = [font_write, toolbar_write];
     device.update_descriptor_sets(&writes, &[] as &[vk::CopyDescriptorSet]);
 
     Ok((layout, pool, set))
@@ -236,6 +275,10 @@ unsafe fn create_pipeline(
             .location(2)
             .format(vk::Format::R32G32B32A32_SFLOAT)
             .offset(16),
+        *vk::VertexInputAttributeDescription::builder()
+            .location(3)
+            .format(vk::Format::R32_UINT)
+            .offset(32),
     ];
     let bindings_arr = [*binding];
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::builder()

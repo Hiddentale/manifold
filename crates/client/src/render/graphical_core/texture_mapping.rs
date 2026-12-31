@@ -1,20 +1,16 @@
-use super::images::{UiObjectData, upload_image, ImageShape};
+use super::images::{upload_image, ImageShape, UiObjectData};
 use super::texture_data::TEXTURES;
 use super::vulkan_object::VulkanApplicationData;
+use png::OutputInfo;
 use png::{Decoder, Transformations};
 use std::io::Cursor;
 use vulkan_rust::{vk, Device, Instance};
-use png::OutputInfo;
 
 const BLOCK_TEXTURE_RESOLUTION: u32 = 16;
 const MIP_LEVELS: u32 = BLOCK_TEXTURE_RESOLUTION.ilog2() + 1;
 
 /// Loads all block textures into a 2D array image (one layer per material).
-pub(crate) fn create_block_textures(
-    device: &Device,
-    instance: &Instance,
-    data: &mut VulkanApplicationData,
-) -> anyhow::Result<UiObjectData> {
+pub(crate) fn create_block_textures(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<UiObjectData> {
     let layer_count = TEXTURES.len() as u32;
     let mut all_textures_in_bytes = Vec::new();
     let texture_format = vk::Format::R8G8B8A8_SRGB;

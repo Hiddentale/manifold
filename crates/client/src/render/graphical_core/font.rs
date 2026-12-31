@@ -1,5 +1,5 @@
 use super::{
-    images::{UiObjectData, upload_image, ImageShape},
+    images::{upload_image, ImageShape, UiObjectData},
     vulkan_object::VulkanApplicationData,
 };
 use vulkan_rust::{vk, Device, Instance};
@@ -134,11 +134,7 @@ fn generate_font_bitmap() -> Vec<u8> {
     pixels
 }
 
-pub(crate) fn create_font_atlas(
-    device: &Device,
-    instance: &Instance,
-    data: &mut VulkanApplicationData,
-) -> anyhow::Result<UiObjectData> {
+pub(crate) fn create_font_atlas(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<UiObjectData> {
     let pixels = generate_font_bitmap();
     let shape = ImageShape {
         width: ATLAS_WIDTH,
@@ -148,16 +144,7 @@ pub(crate) fn create_font_atlas(
     };
     let texture_format = vk::Format::R8_UNORM;
     let view_type = vk::ImageViewType::_2D;
-    upload_image(
-        device,
-        instance,
-        data,
-        shape,
-        pixels,
-        texture_format,
-        view_type,
-        create_sampler,
-    )
+    upload_image(device, instance, data, shape, pixels, texture_format, view_type, create_sampler)
 }
 
 fn create_sampler(device: &Device) -> anyhow::Result<vk::Sampler> {

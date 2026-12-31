@@ -13,6 +13,9 @@ const CROSSHAIR_LENGTH: f32 = 20.0;
 const CROSSHAIR_THICKNESS: f32 = 2.0;
 const CROSSHAIR_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
+const TOOLBAR_SCALE: f32 = 4.0;
+const TOOLBAR_TINT: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+
 pub struct FpsCounter {
     frames: u32,
     elapsed: f32,
@@ -61,6 +64,7 @@ pub fn draw_ui(
     application.ui.draw_text(&pos_text, 4.0, 22.0, 14.0, [1.0, 1.0, 1.0, 0.8]);
     let extent = application.swapchain_extent();
     draw_crosshair(&mut application.ui, extent.width as f32, extent.height as f32);
+    draw_toolbar(&mut application.ui, extent.width as f32, extent.height as f32);
     unsafe { application.render_frame(user_window, camera, &eyes) }
 }
 
@@ -78,6 +82,19 @@ fn draw_crosshair(ui: &mut UiPipeline, screen_width: f32, screen_height: f32) {
         CROSSHAIR_THICKNESS,
         CROSSHAIR_LENGTH,
         CROSSHAIR_COLOR,
+    );
+}
+
+fn draw_toolbar(ui: &mut UiPipeline, screen_width: f32, screen_height: f32) {
+    let [texture_width, texture_height] = ui.toolbar_size();
+    let width = texture_width * TOOLBAR_SCALE;
+    let height = texture_height * TOOLBAR_SCALE;
+    ui.draw_image(
+        compute_centered_start(screen_width, width),
+        screen_height - height,
+        width,
+        height,
+        TOOLBAR_TINT,
     );
 }
 
