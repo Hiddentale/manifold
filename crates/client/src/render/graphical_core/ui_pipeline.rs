@@ -1,7 +1,7 @@
 use super::font::{ATLAS_COLS, ATLAS_HEIGHT, ATLAS_WIDTH, GLYPH_H, GLYPH_W};
 use super::images::UiObjectData;
 use super::shaders::initialize_shader_stage_builders;
-use super::toolbar::create_toolbar;
+use super::ui_texture_data::create_ui_textures;
 use super::{buffers::allocate_buffer, font::create_font_atlas, vulkan_object::VulkanApplicationData};
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
@@ -24,7 +24,7 @@ pub struct UiPipeline {
     descriptor_pool: vk::DescriptorPool,
     descriptor_set: vk::DescriptorSet,
     font: UiObjectData,
-    toolbar: UiObjectData,
+    ui_textures: Vec<UiObjectData>,
     vertex_buffer: vk::Buffer,
     vertex_memory: vk::DeviceMemory,
     vertex_ptr: *mut UiVertex,
@@ -34,8 +34,8 @@ pub struct UiPipeline {
 impl UiPipeline {
     pub unsafe fn create(device: &Device, instance: &Instance, data: &mut VulkanApplicationData) -> anyhow::Result<Self> {
         let font = create_font_atlas(device, instance, data)?;
-        let toolbar = create_toolbar(device, instance, data)?;
-        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, &font, &toolbar)?;
+        let ui_textures = create_ui_textures(device, instance, data)?;
+        let (descriptor_set_layout, descriptor_pool, descriptor_set) = create_descriptors(device, &font, &ui_textures)?;
         let (pipeline_layout, pipeline) = create_pipeline(device, data, descriptor_set_layout)?;
         let (vertex_buffer, vertex_memory, vertex_ptr) = allocate_buffer::<UiVertex>(
             (MAX_VERTICES as u64) * std::mem::size_of::<UiVertex>() as u64,
@@ -53,7 +53,7 @@ impl UiPipeline {
             descriptor_pool,
             descriptor_set,
             font,
-            toolbar,
+            ui_textures,
             vertex_buffer,
             vertex_memory,
             vertex_ptr,
@@ -67,7 +67,7 @@ impl UiPipeline {
 
     /// Width and height of the toolbar texture in its own pixels, before scaling.
     pub fn toolbar_size(&self) -> [f32; 2] {
-        [self.toolbar.width as f32, self.toolbar.height as f32]
+        [self.ui_textures[0].width as f32, self.ui_textures[0].height as f32]
     }
 
     pub fn draw_image(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
@@ -134,7 +134,9 @@ impl UiPipeline {
         device.destroy_descriptor_pool(self.descriptor_pool, None);
         device.destroy_descriptor_set_layout(self.descriptor_set_layout, None);
         self.font.destroy(device);
-        self.toolbar.destroy(device);
+        for texture in &mut self.ui_textures {
+            texture.destroy(device);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -196,10 +198,17 @@ pub enum QuadType {
     Image = 2,
 }
 
+struct DescriptorInfo {
+    binding: u32,
+    descriptor_type: vk::DescriptorType,
+    descriptor_count: u32,
+    shader_stage_flags: vk::ShaderStageFlags,
+}
+
 unsafe fn create_descriptors(
     device: &Device,
     font: &UiObjectData,
-    toolbar: &UiObjectData,
+    ui_textures: &[UiObjectData],
 ) -> anyhow::Result<(vk::DescriptorSetLayout, vk::DescriptorPool, vk::DescriptorSet)> {
     let font_binding = vk::DescriptorSetLayoutBinding::builder()
         .binding(0)
@@ -231,8 +240,8 @@ unsafe fn create_descriptors(
         .image_view(font.image_view)
         .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
     let toolbar_infos = [*vk::DescriptorImageInfo::builder()
-        .sampler(toolbar.sampler)
-        .image_view(toolbar.image_view)
+        .sampler(ui_textures[0].sampler)
+        .image_view(ui_textures[0].image_view)
         .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
     let font_write = *vk::WriteDescriptorSet::builder()
         .dst_set(set)

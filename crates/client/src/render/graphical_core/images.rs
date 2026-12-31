@@ -1,5 +1,8 @@
 use super::buffers::allocate_and_fill_buffer;
 use super::{memory::find_memory_type, vulkan_object::VulkanApplicationData};
+use png::OutputInfo;
+use png::{Decoder, Transformations};
+use std::io::Cursor;
 use vk::Handle;
 use vulkan_rust::{vk, Device, Instance};
 
@@ -112,6 +115,16 @@ pub fn create_image_view(
         .subresource_range(subresource_range);
 
     Ok(unsafe { device.create_image_view(&info, None)? })
+}
+
+pub fn decode_texture(png_bytes: &[u8]) -> anyhow::Result<(Vec<u8>, OutputInfo)> {
+    let mut decoder = Decoder::new(Cursor::new(png_bytes));
+    let transformations = Transformations::normalize_to_color8() | Transformations::ALPHA;
+    decoder.set_transformations(transformations);
+    let mut reader = decoder.read_info()?;
+    let mut pixel_bytes = vec![0; reader.output_buffer_size().expect("Couldn't fit image in memory")];
+    let output_info = reader.next_frame(&mut pixel_bytes)?;
+    Ok((pixel_bytes, output_info))
 }
 
 pub fn transfer_image(

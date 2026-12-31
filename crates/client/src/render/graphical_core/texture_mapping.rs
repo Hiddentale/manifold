@@ -1,9 +1,6 @@
-use super::images::{upload_image, ImageShape, UiObjectData};
-use super::texture_data::TEXTURES;
+use super::block_texture_data::TEXTURES;
+use super::images::{decode_texture, upload_image, ImageShape, UiObjectData};
 use super::vulkan_object::VulkanApplicationData;
-use png::OutputInfo;
-use png::{Decoder, Transformations};
-use std::io::Cursor;
 use vulkan_rust::{vk, Device, Instance};
 
 const BLOCK_TEXTURE_RESOLUTION: u32 = 16;
@@ -38,16 +35,6 @@ pub(crate) fn create_block_textures(device: &Device, instance: &Instance, data: 
         view_type,
         create_sampler,
     )
-}
-
-pub fn decode_texture(png_bytes: &[u8]) -> anyhow::Result<(Vec<u8>, OutputInfo)> {
-    let mut decoder = Decoder::new(Cursor::new(png_bytes));
-    let transformations = Transformations::normalize_to_color8() | Transformations::ALPHA;
-    decoder.set_transformations(transformations);
-    let mut reader = decoder.read_info()?;
-    let mut pixel_bytes = vec![0; reader.output_buffer_size().expect("Couldn't fit image in memory")];
-    let output_info = reader.next_frame(&mut pixel_bytes)?;
-    Ok((pixel_bytes, output_info))
 }
 
 pub fn create_sampler(device: &Device) -> anyhow::Result<vk::Sampler> {

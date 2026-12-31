@@ -1,5 +1,5 @@
 //! Creation, world entry/exit, and full teardown of `VulkanApplication`.
-use super::super::texture_data::{construct_gpu_texture_data, GpuBlockTexture, BLOCK_TEXTURES};
+use super::super::block_texture_data::{construct_gpu_texture_data, GpuBlockTexture, BLOCK_TEXTURES};
 use super::super::{
     buffers::allocate_and_fill_buffer,
     camera::{create_uniform_buffer, destroy_uniform_buffer},

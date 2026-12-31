@@ -1,3 +1,4 @@
+pub mod block_texture_data;
 pub mod buffers;
 pub mod camera;
 pub mod commands;
@@ -17,10 +18,9 @@ mod shaders;
 pub mod sky_descriptors;
 pub mod sky_pipeline;
 pub mod swapchain;
-pub mod texture_data;
 pub mod texture_mapping;
-pub mod toolbar;
 pub mod ui_pipeline;
+pub mod ui_texture_data;
 pub mod vertex_pull_pipeline;
 pub mod visibility;
 pub mod voxel_pool;
